@@ -100,7 +100,9 @@ Google: OpenAI SDKs with base URL `http://127.0.0.1:8789/v1` and a gateway key. 
 calls (`generateContent`) are not proxied, and calls made with the key directly bypass the log,
 so keep the key only in the Keychain. Calls are priced from the built-in table
 (`internal/pricing`), which has Google's standard paid-tier text rates for the Gemini 4 and recent
-Flash models. It has one rate per model, so date-scheduled price changes need a table update.
+Flash models. Google's announced price changes are applied by usage time, so earlier calls keep
+their old rate. The estimate covers per-request token charges only: prompts over 200k tokens use the
+standard rate, and explicit context-cache storage (per token per hour) is not included.
 
 ## Routes
 

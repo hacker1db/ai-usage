@@ -38,7 +38,7 @@ func addRow(e *pricing.Estimate, r history.HourRow) {
 		e.AddCredits(r.CopilotAIU, r.Metrics)
 		return
 	}
-	e.Add(r.Model, r.Metrics)
+	e.AddAt(r.Model, r.T, r.Metrics)
 }
 
 func (d *Dashboard) buildAPICost(s *snapshot.Snapshot, rows []history.HourRow, from, now time.Time) {

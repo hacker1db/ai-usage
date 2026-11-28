@@ -3,6 +3,7 @@ package pricing
 import (
 	"sort"
 	"strings"
+	"time"
 
 	"ai-usage/internal/usage"
 )
@@ -72,7 +73,37 @@ var Table = map[string]Price{
 	"gemini-3.5-flash-lite": google(0.30, 0.03, 2.50),
 }
 
+type Change struct {
+	From  time.Time
+	Price Price
+}
+
+var Scheduled = map[string][]Change{
+	"gemini-4-carbon":  {{time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC), google(4, 0.20, 20)}},
+	"gemini-4-argon":   {{time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC), google(4, 0.20, 20)}},
+	"gemini-3.8-flash": {{time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC), google(1.50, 0.15, 7.50)}},
+	"gemini-3.6-flash": {{time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC), google(1.50, 0.15, 7.50)}},
+}
+
 func Lookup(model string) (Price, bool) {
+	return LookupAt(model, time.Now())
+}
+
+func LookupAt(model string, at time.Time) (Price, bool) {
+	key, ok := resolve(model)
+	if !ok {
+		return Price{}, false
+	}
+	p := Table[key]
+	for _, c := range Scheduled[key] {
+		if !at.Before(c.From) {
+			p = c.Price
+		}
+	}
+	return p, true
+}
+
+func resolve(model string) (string, bool) {
 	m := strings.ToLower(strings.TrimSpace(model))
 	if i := strings.IndexByte(m, '['); i >= 0 {
 		m = m[:i]
@@ -81,8 +112,8 @@ func Lookup(model string) (Price, bool) {
 		m = m[i+1:]
 	}
 	m = strings.TrimPrefix(m, "anthropic.")
-	if p, ok := Table[m]; ok {
-		return p, true
+	if _, ok := Table[m]; ok {
+		return m, true
 	}
 	if strings.HasPrefix(m, "claude-") {
 		m = strings.ReplaceAll(m, ".", "-")
@@ -90,8 +121,8 @@ func Lookup(model string) (Price, bool) {
 	if i := strings.LastIndexByte(m, '-'); i > 0 && len(m)-i-1 == 8 && isDigits(m[i+1:]) {
 		m = m[:i]
 	}
-	p, ok := Table[m]
-	return p, ok
+	_, ok := Table[m]
+	return m, ok
 }
 
 func isDigits(s string) bool {
@@ -118,7 +149,11 @@ type Estimate struct {
 }
 
 func (e *Estimate) Add(model string, x usage.Metrics) {
-	if p, ok := Lookup(model); ok {
+	e.AddAt(model, time.Now(), x)
+}
+
+func (e *Estimate) AddAt(model string, at time.Time, x usage.Metrics) {
+	if p, ok := LookupAt(model, at); ok {
 		e.USD += p.Cost(x)
 		e.Priced += x.Total
 		return
