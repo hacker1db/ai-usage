@@ -83,7 +83,24 @@ On an upstream 401 the gateway drops the cached credential, fetches a fresh one,
 
 [`ai-gateway.example.json`](../ai-gateway.example.json) configures work Foundry (GPT and Claude
 deployments through Entra), GitHub Models through `gh`, Anthropic and OpenAI API keys from the
-Keychain and a file, and chaining to a running `foundry-entra-proxy`. A unit test keeps it valid.
+Keychain and a file, a Gemini API key from the Keychain, and chaining to a running
+`foundry-entra-proxy`. A unit test keeps it valid.
+
+### Gemini API keys
+
+Gemini has an OpenAI-compatible endpoint, so a Gemini key is an ordinary `openai` provider and
+its spend is tracked from the gateway log, with no Google Cloud setup:
+
+```sh
+security add-generic-password -U -s ai-gateway-gemini -a "$USER" -w   # paste the AI Studio key
+```
+
+Use the `gemini-api` provider from the example, then point tools at the gateway instead of at
+Google: OpenAI SDKs with base URL `http://127.0.0.1:8789/v1` and a gateway key. Native Gemini SDK
+calls (`generateContent`) are not proxied, and calls made with the key directly bypass the log,
+so keep the key only in the Keychain. Calls are priced from the built-in table
+(`internal/pricing`), which has Google's standard paid-tier text rates for the Gemini 4 and recent
+Flash models. It has one rate per model, so date-scheduled price changes need a table update.
 
 ## Routes
 

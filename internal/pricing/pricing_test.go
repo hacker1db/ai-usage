@@ -43,3 +43,10 @@ func TestEstimateTracksUnpriced(t *testing.T) {
 		t.Fatalf("unpriced = %v", got)
 	}
 }
+
+func TestGeminiGatewayModelsArePriced(t *testing.T) {
+	p, ok := Lookup("models/gemini-4-argon")
+	if !ok || p.Input != 2 || p.CacheRead != 0.10 || p.Output != 10 || p.CacheWrite != p.Input {
+		t.Fatalf("%+v %v", p, ok)
+	}
+}

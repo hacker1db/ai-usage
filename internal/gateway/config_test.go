@@ -302,7 +302,7 @@ func TestExampleConfigParses(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(cfg.Providers) != 6 || cfg.Models["gh-gpt"].Model != "openai/gpt-6.1-sol" {
+	if len(cfg.Providers) != 7 || cfg.Models["gh-gpt"].Model != "openai/gpt-6.1-sol" || cfg.Providers["gemini-api"].MaxTokensField != "max_tokens" {
 		t.Fatalf("unexpected example: %d providers", len(cfg.Providers))
 	}
 }

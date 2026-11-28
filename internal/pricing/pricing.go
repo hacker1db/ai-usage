@@ -13,6 +13,7 @@ var Sources = []string{
 	"https://platform.claude.com/docs/en/about-claude/pricing",
 	"https://developers.openai.com/api/docs/pricing",
 	"https://docs.github.com/en/copilot/reference/copilot-billing/models-and-pricing",
+	"https://aistudio.google.com/docs/pricing",
 }
 
 const CopilotCreditUSD = 0.01
@@ -23,6 +24,10 @@ type Price struct {
 
 func anthropic(in, read, out float64) Price {
 	return Price{Input: in, CacheWrite: in * 1.25, CacheWrite1h: in * 2, CacheRead: read, Output: out}
+}
+
+func google(in, read, out float64) Price {
+	return Price{Input: in, CacheWrite: in, CacheWrite1h: in, CacheRead: read, Output: out}
 }
 
 func openai(in, read, out float64) Price {
@@ -57,6 +62,14 @@ var Table = map[string]Price{
 	"gpt-6-sol":     openai(2, 0.20, 10),
 	"gpt-6.1-terra": openai(1, 0.05, 5),
 	"gpt-6-luna":    openai(0.10, 0.01, 0.50),
+
+	"gemini-4-carbon":       google(2, 0.10, 10),
+	"gemini-4-argon":        google(2, 0.10, 10),
+	"gemini-4-neon":         google(3, 0.15, 15),
+	"gemini-4-hydrogen":     google(1.50, 0.075, 7.50),
+	"gemini-3.8-flash":      google(0.75, 0.075, 3.75),
+	"gemini-3.6-flash":      google(0.75, 0.075, 3.75),
+	"gemini-3.5-flash-lite": google(0.30, 0.03, 2.50),
 }
 
 func Lookup(model string) (Price, bool) {
