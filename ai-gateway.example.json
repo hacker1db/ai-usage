@@ -48,7 +48,7 @@
       "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
       "auth": {
         "type": "command",
-        "command": ["security", "find-generic-password", "-s", "ai-gateway-gemini", "-w"]
+        "command": ["/usr/bin/security", "find-generic-password", "-s", "ai-gateway-gemini", "-w"]
       },
       "max_tokens_field": "max_tokens"
     },

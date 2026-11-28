@@ -92,7 +92,7 @@ Gemini has an OpenAI-compatible endpoint, so a Gemini key is an ordinary `openai
 its spend is tracked from the gateway log, with no Google Cloud setup:
 
 ```sh
-security add-generic-password -U -s ai-gateway-gemini -a "$USER" -w   # paste the AI Studio key
+/usr/bin/security add-generic-password -U -s ai-gateway-gemini -a "$USER" -w   # paste the AI Studio key
 ```
 
 Use the `gemini-api` provider from the example, then point tools at the gateway instead of at
