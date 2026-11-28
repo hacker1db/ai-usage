@@ -94,10 +94,10 @@ func LookupAt(model string, at time.Time) (Price, bool) {
 	if !ok {
 		return Price{}, false
 	}
-	p := Table[key]
+	p, from := Table[key], time.Time{}
 	for _, c := range Scheduled[key] {
-		if !at.Before(c.From) {
-			p = c.Price
+		if !at.Before(c.From) && c.From.After(from) {
+			p, from = c.Price, c.From
 		}
 	}
 	return p, true

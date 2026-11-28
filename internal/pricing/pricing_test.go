@@ -46,7 +46,7 @@ func TestEstimateTracksUnpriced(t *testing.T) {
 }
 
 func TestGeminiGatewayModelsArePriced(t *testing.T) {
-	p, ok := Lookup("models/gemini-4-argon")
+	p, ok := LookupAt("models/gemini-4-argon", time.Date(2026, 11, 28, 0, 0, 0, 0, time.UTC))
 	if !ok || p.Input != 2 || p.CacheRead != 0.10 || p.Output != 10 || p.CacheWrite != p.Input {
 		t.Fatalf("%+v %v", p, ok)
 	}
