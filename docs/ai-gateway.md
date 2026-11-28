@@ -60,7 +60,7 @@ others, because a `command` credential runs what the file names.
 |---|---|
 | `kind` | `openai` (Chat Completions; the gateway posts to `base_url` + `/chat/completions`) or `anthropic` (Messages; `base_url` + `/v1/messages`) |
 | `base_url` | `https://...`, or `http://` to a loopback host only. No credentials, query, or fragment |
-| `auth.type` | `azcli`, `command`, `file`, `env`, or `none` |
+| `auth.type` | `azcli`, `gcloud`, `command`, `file`, `env`, or `none` |
 | `auth.header` | `authorization` (Bearer, default), `x-api-key` (Anthropic API), or `api-key` (Azure keys) |
 | `headers` | Extra static headers. Auth, cookie, and host headers are refused |
 | `max_tokens_field` | `openai` kind: `max_completion_tokens` (default) or `max_tokens`, for translated requests |
@@ -71,6 +71,8 @@ Credential sources:
 - **`azcli`**: `az account get-access-token --scope <scope>` (default `https://ai.azure.com/.default`;
   `tenant`, `az_path` optional), cached until five minutes before expiry. This is the same token
   code `foundry-entra-proxy` uses, so a working `az login` is the only credential.
+- **`gcloud`**: `gcloud auth print-access-token` for the signed-in Google account, cached for 45
+  minutes. When gcloud is not signed in, the error says to run `gcloud auth login`.
 - **`command`**: an argv list run without a shell, first output line used, cached for `ttl`
   (default `5m`). Examples: `["gh", "auth", "token"]` for GitHub Models, or a macOS Keychain lookup
   `["security", "find-generic-password", "-s", "<service>", "-w"]`.
@@ -83,7 +85,31 @@ On an upstream 401 the gateway drops the cached credential, fetches a fresh one,
 
 [`ai-gateway.example.json`](../ai-gateway.example.json) configures work Foundry (GPT and Claude
 deployments through Entra), GitHub Models through `gh`, Anthropic and OpenAI API keys from the
-Keychain and a file, and chaining to a running `foundry-entra-proxy`. A unit test keeps it valid.
+Keychain and a file, Gemini on Vertex AI through `gcloud`, and chaining to a running
+`foundry-entra-proxy`. A unit test keeps it valid.
+
+### Gemini
+
+Gemini uses your `gcloud` sign-in, the same way `azcli` uses `az`: no API key or stored secret. The
+`gcloud` auth type runs `gcloud auth print-access-token` and caches the token for 45 minutes. If
+gcloud is not signed in, requests fail with `run: gcloud auth login`.
+
+The provider points at Vertex AI's OpenAI-compatible endpoint in your Google Cloud project (the one
+Gemini is billed to, with the Vertex AI API enabled):
+
+```json
+"gemini": {
+  "kind": "openai",
+  "base_url": "https://aiplatform.googleapis.com/v1/projects/YOUR-GCP-PROJECT/locations/global/endpoints/openapi",
+  "auth": { "type": "gcloud" },
+  "max_tokens_field": "max_tokens"
+}
+```
+
+Model ids there are `google/<model>`, for example `google/gemini-4-argon`. Point tools at the
+gateway (`http://127.0.0.1:8789/v1`) and every call is logged and priced. Calls made to Google
+directly bypass the log. Prices come from the built-in table, which uses Google's Gemini API rates;
+Vertex AI rates may differ.
 
 ## Routes
 

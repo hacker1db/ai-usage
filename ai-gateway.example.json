@@ -43,6 +43,12 @@
       "base_url": "https://api.openai.com/v1",
       "auth": { "type": "file", "file": "~/.config/ai-gateway/openai.key" }
     },
+    "gemini": {
+      "kind": "openai",
+      "base_url": "https://aiplatform.googleapis.com/v1/projects/YOUR-GCP-PROJECT/locations/global/endpoints/openapi",
+      "auth": { "type": "gcloud" },
+      "max_tokens_field": "max_tokens"
+    },
     "local-foundry-proxy": {
       "kind": "openai",
       "base_url": "http://127.0.0.1:8787/openai/v1",
@@ -55,6 +61,7 @@
     "claude-sonnet-5-5": { "provider": "work-foundry-claude" },
     "claude-opus-5-5": { "provider": "anthropic-api" },
     "gh-gpt": { "provider": "github-models", "model": "openai/gpt-6.1-sol" },
-    "gpt-6-astra": { "provider": "openai-api" }
+    "gpt-6-astra": { "provider": "openai-api" },
+    "gemini": { "provider": "gemini", "model": "google/gemini-4-argon" }
   }
 }

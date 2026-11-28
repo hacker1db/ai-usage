@@ -3,6 +3,7 @@ package pricing
 import (
 	"math"
 	"testing"
+	"time"
 
 	"ai-usage/internal/usage"
 )
@@ -41,5 +42,26 @@ func TestEstimateTracksUnpriced(t *testing.T) {
 	}
 	if got := e.UnpricedModels(); got[0] != "codex-auto-review" {
 		t.Fatalf("unpriced = %v", got)
+	}
+}
+
+func TestGeminiGatewayModelsArePriced(t *testing.T) {
+	p, ok := LookupAt("models/gemini-4-argon", time.Date(2026, 11, 28, 0, 0, 0, 0, time.UTC))
+	if !ok || p.Input != 2 || p.CacheRead != 0.10 || p.Output != 10 || p.CacheWrite != p.Input {
+		t.Fatalf("%+v %v", p, ok)
+	}
+}
+
+func TestScheduledGeminiRatesFollowUsageTime(t *testing.T) {
+	before, _ := LookupAt("gemini-4-argon", time.Date(2026, 11, 30, 23, 0, 0, 0, time.UTC))
+	after, _ := LookupAt("gemini-4-argon", time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC))
+	if before.Input != 2 || after.Input != 4 || after.Output != 20 || after.CacheRead != 0.20 {
+		t.Fatalf("before %+v after %+v", before, after)
+	}
+	var e Estimate
+	e.AddAt("gemini-4-argon", time.Date(2026, 11, 28, 0, 0, 0, 0, time.UTC), usage.Metrics{Input: 1e6, Total: 1e6})
+	e.AddAt("gemini-4-argon", time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC), usage.Metrics{Input: 1e6, Total: 1e6})
+	if e.USD != 6 {
+		t.Fatalf("usd %v", e.USD)
 	}
 }

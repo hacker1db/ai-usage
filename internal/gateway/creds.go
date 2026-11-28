@@ -124,6 +124,23 @@ func (c azCred) Token(ctx context.Context) (string, error) {
 }
 func (c azCred) Invalidate(rejected string) { c.az.Invalidate(rejected) }
 
+const gcloudTokenTTL = 45 * time.Minute
+
+type gcloudCred struct{ cmd *commandCred }
+
+func newGcloudCred(run token.Runner) gcloudCred {
+	return gcloudCred{cmd: newCommandCred([]string{"gcloud", "auth", "print-access-token"}, gcloudTokenTTL, run)}
+}
+
+func (c gcloudCred) Token(ctx context.Context) (string, error) {
+	tok, err := c.cmd.Token(ctx)
+	if err != nil {
+		return "", fmt.Errorf("%w: gcloud is not signed in or not installed; run: gcloud auth login", errNoCredential)
+	}
+	return tok, nil
+}
+func (c gcloudCred) Invalidate(rejected string) { c.cmd.Invalidate(rejected) }
+
 func newCredential(a Auth, getenv func(string) string, run token.Runner) credential {
 	switch a.Type {
 	case authEnv:
@@ -132,6 +149,8 @@ func newCredential(a Auth, getenv func(string) string, run token.Runner) credent
 		return fileCred{path: a.File}
 	case authCommand:
 		return newCommandCred(a.Command, time.Duration(a.TTL), run)
+	case authGcloud:
+		return newGcloudCred(run)
 	case authAzCLI:
 		az := token.NewAzCLI(a.AzPath, a.Scope, a.Tenant)
 		if run != nil {
