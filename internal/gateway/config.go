@@ -36,6 +36,7 @@ const (
 	authFile    = "file"
 	authCommand = "command"
 	authAzCLI   = "azcli"
+	authGcloud  = "gcloud"
 )
 
 type Duration time.Duration
@@ -294,6 +295,7 @@ func (a *Auth) validate() error {
 		if a.TTL == 0 {
 			a.TTL = Duration(DefaultCommandTTL)
 		}
+	case authGcloud:
 	case authAzCLI:
 		if a.Scope == "" {
 			a.Scope = "https://ai.azure.com/.default"
@@ -302,7 +304,7 @@ func (a *Auth) validate() error {
 			a.AzPath = "az"
 		}
 	default:
-		return fmt.Errorf("auth.type %q must be none, env, file, command, or azcli", a.Type)
+		return fmt.Errorf("auth.type %q must be none, env, file, command, azcli, or gcloud", a.Type)
 	}
 	return nil
 }

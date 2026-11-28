@@ -211,6 +211,25 @@ func TestCommandCredentialFailures(t *testing.T) {
 	}
 }
 
+func TestGcloudCredentialUsesSignedInAccount(t *testing.T) {
+	run := func(_ context.Context, name string, args ...string) ([]byte, []byte, error) {
+		if name != "gcloud" || strings.Join(args, " ") != "auth print-access-token" {
+			t.Fatalf("argv %s %v", name, args)
+		}
+		return []byte("ya29.token\n"), nil, nil
+	}
+	if v, err := newCredential(Auth{Type: authGcloud}, nil, run).Token(context.Background()); err != nil || v != "ya29.token" {
+		t.Fatalf("%q %v", v, err)
+	}
+	fail := func(context.Context, string, ...string) ([]byte, []byte, error) {
+		return nil, []byte("ERROR: Reauthentication required"), errors.New("exit status 1")
+	}
+	_, err := newCredential(Auth{Type: authGcloud}, nil, fail).Token(context.Background())
+	if !errors.Is(err, errNoCredential) || !strings.Contains(err.Error(), "gcloud auth login") || strings.Contains(err.Error(), "Reauthentication") {
+		t.Fatalf("got %v", err)
+	}
+}
+
 func TestAzCLICredentialUsesRunner(t *testing.T) {
 	run := func(_ context.Context, name string, args ...string) ([]byte, []byte, error) {
 		if name != "/opt/az" || !strings.Contains(strings.Join(args, " "), "--scope https://ai.azure.com/.default") {
@@ -302,7 +321,7 @@ func TestExampleConfigParses(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(cfg.Providers) != 7 || cfg.Models["gh-gpt"].Model != "openai/gpt-6.1-sol" || cfg.Providers["gemini-api"].MaxTokensField != "max_tokens" {
+	if len(cfg.Providers) != 7 || cfg.Models["gh-gpt"].Model != "openai/gpt-6.1-sol" || cfg.Providers["gemini"].MaxTokensField != "max_tokens" {
 		t.Fatalf("unexpected example: %d providers", len(cfg.Providers))
 	}
 }
