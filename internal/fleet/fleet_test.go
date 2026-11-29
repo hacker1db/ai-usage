@@ -52,7 +52,7 @@ func TestFetchUsesBatchModeSSH(t *testing.T) {
 	body, _ := json.Marshal(NewExport("mini", []history.HourRow{row("mini")}, time.Now()))
 	run := func(_ context.Context, name string, args ...string) ([]byte, string, error) {
 		joined := strings.Join(args, " ")
-		if name != "ssh" || !strings.Contains(joined, "BatchMode=yes") || !strings.HasSuffix(joined, "me@mini.local /opt/homebrew/bin/ai-usage export -days 35") {
+		if name != "ssh" || !strings.Contains(joined, "BatchMode=yes") || !strings.Contains(joined, "ClearAllForwardings=yes") || !strings.Contains(joined, "ForwardAgent=no") || !strings.HasSuffix(joined, "me@mini.local /opt/homebrew/bin/ai-usage export -days 35") {
 			t.Fatalf("%s %s", name, joined)
 		}
 		return body, "", nil
@@ -113,5 +113,39 @@ func TestPoolKeepsLastGoodRowsWhenMachineGoesOffline(t *testing.T) {
 	rows, status, _ := p.Current()
 	if len(rows) != 1 || len(status) != 1 || status[0].Status != "unreachable" || !strings.Contains(strings.Join(status[0].Errors, " "), "showing its data from") {
 		t.Fatalf("%+v %+v", rows, status)
+	}
+}
+
+func TestCappedStopsReadingAtTheLimit(t *testing.T) {
+	out, _, err := capped(context.Background(), 1024, "/usr/bin/yes")
+	if !errors.Is(err, errTooLarge) || out != nil {
+		t.Fatalf("%d bytes, %v", len(out), err)
+	}
+	out, stderr, err := capped(context.Background(), 1024, "/bin/sh", "-c", "printf ok; printf '%09000d' 0 >&2; exit 3")
+	if err == nil || string(out) != "ok" || len(stderr) != maxStderrBytes {
+		t.Fatalf("%q %d %v", out, len(stderr), err)
+	}
+}
+
+func TestDecodeRejectsHostileRows(t *testing.T) {
+	good := row("mini")
+	good.Model = "claude-fable-5-2[1m]"
+	mutate := map[string]func(*history.HourRow){
+		"escape":   func(r *history.HourRow) { r.Profile = "p\x1b[2J" },
+		"long":     func(r *history.HourRow) { r.Model = strings.Repeat("m", 200) },
+		"negative": func(r *history.HourRow) { r.Total = -5 },
+		"future":   func(r *history.HourRow) { r.T = time.Now().Add(48 * time.Hour) },
+	}
+	for name, f := range mutate {
+		r := good
+		f(&r)
+		body, _ := json.Marshal(NewExport("mini", []history.HourRow{good, r}, time.Now()))
+		if _, err := Decode(body, "mini"); err == nil || strings.Contains(err.Error(), "\x1b") {
+			t.Fatalf("%s: %v", name, err)
+		}
+	}
+	body, _ := json.Marshal(NewExport("mini", []history.HourRow{good}, time.Now()))
+	if rows, err := Decode(body, "mini"); err != nil || rows[0].Model != good.Model {
+		t.Fatalf("bracketed model rejected: %v", err)
 	}
 }

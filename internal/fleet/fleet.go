@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -14,6 +15,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"ai-usage/internal/history"
 	"ai-usage/internal/sources"
@@ -26,6 +29,9 @@ const (
 	fetchTimeout   = 2 * time.Minute
 	maxExportBytes = 64 << 20
 	hourLayout     = "2006-01-02T15:04Z07:00"
+	maxRows        = 200000
+	maxPairs       = 256
+	maxLabel       = 128
 )
 
 type Machine struct {
@@ -126,16 +132,31 @@ func NewExport(machine string, rows []history.HourRow, now time.Time) Export {
 func Decode(b []byte, machine string) ([]history.HourRow, error) {
 	var e Export
 	if err := json.Unmarshal(b, &e); err != nil {
-		return nil, fmt.Errorf("export from %s is not valid JSON: %w", machine, err)
+		return nil, fmt.Errorf("export from %s is not valid JSON", machine)
 	}
 	if e.Version != ExportVersion || !slices.Equal(e.Columns, history.Columns) {
 		return nil, fmt.Errorf("export from %s has version %d and %d columns; update ai-usage on both machines", machine, e.Version, len(e.Columns))
 	}
+	if len(e.Rows) > maxRows {
+		return nil, fmt.Errorf("export from %s has more than %d rows", machine, maxRows)
+	}
+	latest := time.Now().Add(time.Hour)
+	pairs := map[[2]string]bool{}
 	out := make([]history.HourRow, 0, len(e.Rows))
 	for _, r := range e.Rows {
 		t, err := time.Parse(hourLayout, r.Hour)
-		if err != nil {
-			return nil, fmt.Errorf("export from %s: hour %q: %w", machine, r.Hour, err)
+		if err != nil || t.After(latest) {
+			return nil, fmt.Errorf("export from %s has a row with an invalid hour", machine)
+		}
+		if !validLabel(r.Tool) || !validLabel(r.Profile) || (r.Model != "" && !validLabel(r.Model)) {
+			return nil, fmt.Errorf("export from %s has a row with an invalid tool, profile, or model name", machine)
+		}
+		if r.Requests < 0 || r.Input < 0 || r.Cached < 0 || r.CacheWrite < 0 || r.CacheWrite1h < 0 ||
+			r.Output < 0 || r.Reasoning < 0 || r.Total < 0 || r.Sessions < 0 || r.CopilotAIU < 0 {
+			return nil, fmt.Errorf("export from %s has a row with a negative count", machine)
+		}
+		if pairs[[2]string{r.Tool, r.Profile}] = true; len(pairs) > maxPairs {
+			return nil, fmt.Errorf("export from %s has more than %d tool and profile pairs", machine, maxPairs)
 		}
 		r.T = t.Local()
 		r.Hour = r.T.Format("2006-01-02T15:04")
@@ -145,16 +166,56 @@ func Decode(b []byte, machine string) ([]history.HourRow, error) {
 	return out, nil
 }
 
+func validLabel(s string) bool {
+	if s == "" || len(s) > maxLabel || !utf8.ValidString(s) {
+		return false
+	}
+	return !strings.ContainsFunc(s, func(r rune) bool { return !unicode.IsPrint(r) })
+}
+
 type Run func(ctx context.Context, name string, args ...string) (stdout []byte, stderr string, err error)
 
-func Command(ctx context.Context, name string, args ...string) ([]byte, string, error) {
-	cmd := exec.CommandContext(ctx, name, args...)
-	out, err := cmd.Output()
-	var ee *exec.ExitError
-	if errors.As(err, &ee) {
-		return out, string(ee.Stderr), err
+const maxStderrBytes = 8 << 10
+
+type headBuffer struct {
+	b   []byte
+	max int
+}
+
+func (h *headBuffer) Write(p []byte) (int, error) {
+	if room := h.max - len(h.b); room > 0 {
+		h.b = append(h.b, p[:min(room, len(p))]...)
 	}
-	return out, "", err
+	return len(p), nil
+}
+
+var errTooLarge = errors.New("output too large")
+
+func Command(ctx context.Context, name string, args ...string) ([]byte, string, error) {
+	return capped(ctx, maxExportBytes, name, args...)
+}
+
+func capped(ctx context.Context, limit int, name string, args ...string) ([]byte, string, error) {
+	cmd := exec.CommandContext(ctx, name, args...)
+	stderr := &headBuffer{max: maxStderrBytes}
+	cmd.Stderr = stderr
+	pipe, err := cmd.StdoutPipe()
+	if err != nil {
+		return nil, "", err
+	}
+	if err := cmd.Start(); err != nil {
+		return nil, "", err
+	}
+	out, readErr := io.ReadAll(io.LimitReader(pipe, int64(limit)+1))
+	if len(out) > limit {
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+		return nil, "", errTooLarge
+	}
+	if err := cmd.Wait(); err != nil {
+		return out, string(stderr.b), err
+	}
+	return out, string(stderr.b), readErr
 }
 
 func Fetch(ctx context.Context, run Run, m Machine, days int) ([]history.HourRow, error) {
@@ -162,12 +223,13 @@ func Fetch(ctx context.Context, run Run, m Machine, days int) ([]history.HourRow
 		return nil, err
 	}
 	remote := m.Command + " export -days " + strconv.Itoa(days)
-	out, stderr, err := run(ctx, "ssh", "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", m.SSH, remote)
+	out, stderr, err := run(ctx, "ssh", "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10",
+		"-o", "ForwardAgent=no", "-o", "ForwardX11=no", "-o", "ClearAllForwardings=yes", m.SSH, remote)
+	if errors.Is(err, errTooLarge) || len(out) > maxExportBytes {
+		return nil, fmt.Errorf("export from %s is larger than %d MB", m.Name, maxExportBytes>>20)
+	}
 	if err != nil {
 		return nil, explain(m, stderr, err)
-	}
-	if len(out) > maxExportBytes {
-		return nil, fmt.Errorf("export from %s is larger than %d MB", m.Name, maxExportBytes>>20)
 	}
 	return Decode(out, m.Name)
 }
@@ -189,9 +251,9 @@ func explain(m Machine, stderr string, err error) error {
 	case strings.Contains(low, "unknown command") && strings.Contains(low, "export"):
 		return fmt.Errorf("ai-usage on %s is too old for export; update it there", m.Name)
 	}
-	if line := strings.TrimSpace(stderr); line != "" {
-		line, _, _ = strings.Cut(line, "\n")
-		return fmt.Errorf("ssh %s failed: %s", m.SSH, line)
+	var ee *exec.ExitError
+	if errors.As(err, &ee) {
+		return fmt.Errorf("ssh %s %s export failed with exit status %d; run it by hand to see why", m.SSH, m.Command, ee.ExitCode())
 	}
 	return fmt.Errorf("ssh %s failed: %w", m.SSH, err)
 }
