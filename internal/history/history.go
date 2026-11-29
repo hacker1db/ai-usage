@@ -16,9 +16,15 @@ import (
 )
 
 var Columns = []string{"hour", "tool", "profile", "model", "requests", "input", "cached", "cache_write",
-	"output", "reasoning", "total", "sessions", "copilot_aiu", "cache_write_1h"}
+	"output", "reasoning", "total", "sessions", "copilot_aiu", "cache_write_1h", "machine"}
 
 var legacyColumns = Columns[:13]
+
+var diskColumns = Columns[:14]
+
+func KnownLayout(cols []string) bool {
+	return len(cols) >= len(legacyColumns) && len(cols) <= len(Columns) && slices.Equal(cols, Columns[:len(cols)])
+}
 
 type HourRow struct {
 	Hour    string
@@ -28,6 +34,7 @@ type HourRow struct {
 	usage.Metrics
 	Sessions   int
 	CopilotAIU float64
+	Machine    string
 	T          time.Time
 }
 
@@ -47,9 +54,17 @@ func parseHour(s string) time.Time {
 	return t
 }
 
-func (r HourRow) MarshalJSON() ([]byte, error) {
-	return json.Marshal([]any{r.Hour, r.Tool, r.Profile, r.Model, r.Requests, r.Input, r.Cached, r.CacheWrite,
-		r.Output, r.Reasoning, r.Total, r.Sessions, r.CopilotAIU, r.CacheWrite1h})
+func (r HourRow) values() []any {
+	return []any{r.Hour, r.Tool, r.Profile, r.Model, r.Requests, r.Input, r.Cached, r.CacheWrite,
+		r.Output, r.Reasoning, r.Total, r.Sessions, r.CopilotAIU, r.CacheWrite1h, r.Machine}
+}
+
+func (r HourRow) MarshalJSON() ([]byte, error) { return json.Marshal(r.values()) }
+
+type diskRow HourRow
+
+func (r diskRow) MarshalJSON() ([]byte, error) {
+	return json.Marshal(HourRow(r).values()[:len(diskColumns)])
 }
 
 func (r *HourRow) UnmarshalJSON(b []byte) error {
@@ -57,7 +72,7 @@ func (r *HourRow) UnmarshalJSON(b []byte) error {
 	if err := json.Unmarshal(b, &a); err != nil {
 		return err
 	}
-	if len(a) != len(Columns) && len(a) != len(legacyColumns) {
+	if len(a) < len(legacyColumns) || len(a) > len(Columns) {
 		return fmt.Errorf("history row has %d columns, want %d", len(a), len(Columns))
 	}
 	strs := []*string{&r.Hour, &r.Tool, &r.Profile, &r.Model}
@@ -84,6 +99,12 @@ func (r *HourRow) UnmarshalJSON(b []byte) error {
 		_ = n.UnmarshalJSON(a[13])
 		r.CacheWrite1h = int64(n)
 	}
+	r.Machine = ""
+	if len(a) > 14 {
+		if err := json.Unmarshal(a[14], &r.Machine); err != nil {
+			return fmt.Errorf("history row column machine: %w", err)
+		}
+	}
 	r.T = parseHour(r.Hour)
 	return nil
 }
@@ -91,6 +112,12 @@ func (r *HourRow) UnmarshalJSON(b []byte) error {
 type file struct {
 	Columns  []string           `json:"columns"`
 	Rows     []HourRow          `json:"rows"`
+	Sessions []usage.SessionRow `json:"sessions"`
+}
+
+type diskFile struct {
+	Columns  []string           `json:"columns"`
+	Rows     []diskRow          `json:"rows"`
 	Sessions []usage.SessionRow `json:"sessions"`
 }
 
@@ -119,7 +146,7 @@ func Open(path string, readOnly bool) *Store {
 	switch {
 	case err != nil:
 		s.Warning = fmt.Sprintf("could not read %s: %v; starting fresh", usage.Tilde(path), err)
-	case !slices.Equal(f.Columns, Columns) && !slices.Equal(f.Columns, legacyColumns):
+	case !KnownLayout(f.Columns):
 		s.Warning = fmt.Sprintf("column layout changed in %s; starting fresh", usage.Tilde(path))
 	default:
 		for _, r := range f.Rows {
@@ -179,11 +206,11 @@ func (s *Store) save() error {
 	if s.path == "" || s.readOnly {
 		return nil
 	}
-	f := file{Columns: Columns, Rows: make([]HourRow, 0, len(s.rows)), Sessions: make([]usage.SessionRow, 0, len(s.sessions))}
+	f := diskFile{Columns: diskColumns, Rows: make([]diskRow, 0, len(s.rows)), Sessions: make([]usage.SessionRow, 0, len(s.sessions))}
 	for _, r := range s.rows {
-		f.Rows = append(f.Rows, r)
+		f.Rows = append(f.Rows, diskRow(r))
 	}
-	sort.Slice(f.Rows, func(i, j int) bool { return f.Rows[i].Key().Less(f.Rows[j].Key()) })
+	sort.Slice(f.Rows, func(i, j int) bool { return HourRow(f.Rows[i]).Key().Less(HourRow(f.Rows[j]).Key()) })
 	for _, x := range s.sessions {
 		f.Sessions = append(f.Sessions, x)
 	}

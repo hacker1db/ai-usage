@@ -190,6 +190,7 @@ func Once(ctx context.Context, o Options) error {
 	src, _ := pickSource(ctx, o)
 	if l, ok := src.(*localSource); ok {
 		l.c.SyncCosts(ctx)
+		l.c.SyncMachines(ctx)
 		l.c.Refresh()
 	}
 	snap, st := src.Current()
@@ -318,6 +319,21 @@ func (s *screen) key(k string, src source) bool {
 			}
 			f.Profile = view.Cycle(opts, d.Filters.Profile, step)
 		}
+	case "h", "H":
+		if snap, _ := src.Current(); snap != nil {
+			d := view.Build(snap, *f, time.Now())
+			opts := make([]view.Option, len(d.Machines))
+			for i, o := range d.Machines {
+				opts[i] = view.Option{ID: o.ID, Label: o.Label}
+			}
+			step := 1
+			if k == "H" {
+				step = -1
+			}
+			if len(opts) > 0 {
+				f.Machine = view.Cycle(opts, d.Filters.Machine, step)
+			}
+		}
 	case "f":
 		src.Refresh()
 	case "j", "down":
@@ -345,6 +361,7 @@ var helpLines = []string{
 	"  b                      burn-rate window (1h, 3h, 6h)",
 	"  s                      session sort (recent, tokens, active time)",
 	"  p / P                  profile filter: all, the profiles: sets in projects.yaml, then each profile",
+	"  h / H                  machine filter: all, this machine, then each machine in dashboard.json",
 	"  o                      ownership filter for projects and sessions (all, personal, work, ...)",
 	"  f                      refresh now",
 	"  j k ↑ ↓                scroll a line",
@@ -390,7 +407,7 @@ func (s *screen) draw(out io.Writer, src source) {
 			lines = append(lines, fit(nil, cols))
 		}
 		pos := fmt.Sprintf(" %d-%d of %d ", s.scroll+1, end, len(f.Body))
-		hint := "? help · tab switch · m metric · r range · b burn · s sort · p profile · o owner · f refresh · j/k scroll · q quit"
+		hint := "? help · tab switch · m metric · r range · b burn · s sort · p profile · h machine · o owner · f refresh · j/k scroll · q quit"
 		foot := new(B).T(Truncate(hint, cols-Width(pos)-1), th.Muted())
 		foot.To(cols-Width(pos)).T(pos, th.Secondary())
 		lines = append(lines, foot.Line(cols))

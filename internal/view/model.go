@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"strings"
 
+	"ai-usage/internal/fleet"
 	"ai-usage/internal/history"
 	"ai-usage/internal/usage"
 )
@@ -150,6 +151,7 @@ type Filters struct {
 	Tab, Metric, Range, Burn, Sort, Query string
 	Own                                   string
 	Profile                               string
+	Machine                               string
 }
 
 var (
@@ -161,7 +163,8 @@ var Defaults = Filters{Tab: "all", Metric: "total", Range: "7d", Burn: "3", Sort
 
 func FromQuery(q url.Values) Filters {
 	f := Filters{Tab: q.Get("tab"), Metric: q.Get("metric"), Range: q.Get("range"), Burn: q.Get("burn"),
-		Sort: q.Get("sort"), Query: strings.TrimSpace(q.Get("q")), Own: q.Get("own"), Profile: q.Get("profile")}
+		Sort: q.Get("sort"), Query: strings.TrimSpace(q.Get("q")), Own: q.Get("own"), Profile: q.Get("profile"),
+		Machine: q.Get("machine")}
 	return f.Normalize()
 }
 
@@ -184,6 +187,8 @@ func (f Filters) Link(override ...string) string {
 			g.Own = v
 		case "profile":
 			g.Profile = v
+		case "machine":
+			g.Machine = v
 		}
 	}
 	q := url.Values{}
@@ -198,6 +203,7 @@ func (f Filters) Link(override ...string) string {
 	set("burn", g.Burn, Defaults.Burn)
 	set("sort", g.Sort, Defaults.Sort)
 	set("profile", g.Profile, "")
+	set("machine", g.Machine, "")
 	set("own", g.Own, "")
 	set("q", g.Query, "")
 	if len(q) == 0 {
@@ -225,6 +231,9 @@ func (f Filters) Normalize() Filters {
 	}
 	if f.Profile = strings.ToLower(f.Profile); !profileRe.MatchString(f.Profile) {
 		f.Profile = ""
+	}
+	if f.Machine = strings.ToLower(f.Machine); !fleet.ValidName(f.Machine) {
+		f.Machine = ""
 	}
 	if len(f.Query) > 200 {
 		f.Query = f.Query[:200]
