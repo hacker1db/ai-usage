@@ -20,8 +20,10 @@ var Columns = []string{"hour", "tool", "profile", "model", "requests", "input", 
 
 var legacyColumns = Columns[:13]
 
-func knownLayout(cols []string) bool {
-	return len(cols) >= len(legacyColumns) && slices.Equal(cols, Columns[:len(cols)])
+var diskColumns = Columns[:14]
+
+func KnownLayout(cols []string) bool {
+	return len(cols) >= len(legacyColumns) && len(cols) <= len(Columns) && slices.Equal(cols, Columns[:len(cols)])
 }
 
 type HourRow struct {
@@ -52,9 +54,17 @@ func parseHour(s string) time.Time {
 	return t
 }
 
-func (r HourRow) MarshalJSON() ([]byte, error) {
-	return json.Marshal([]any{r.Hour, r.Tool, r.Profile, r.Model, r.Requests, r.Input, r.Cached, r.CacheWrite,
-		r.Output, r.Reasoning, r.Total, r.Sessions, r.CopilotAIU, r.CacheWrite1h, r.Machine})
+func (r HourRow) values() []any {
+	return []any{r.Hour, r.Tool, r.Profile, r.Model, r.Requests, r.Input, r.Cached, r.CacheWrite,
+		r.Output, r.Reasoning, r.Total, r.Sessions, r.CopilotAIU, r.CacheWrite1h, r.Machine}
+}
+
+func (r HourRow) MarshalJSON() ([]byte, error) { return json.Marshal(r.values()) }
+
+type diskRow HourRow
+
+func (r diskRow) MarshalJSON() ([]byte, error) {
+	return json.Marshal(HourRow(r).values()[:len(diskColumns)])
 }
 
 func (r *HourRow) UnmarshalJSON(b []byte) error {
@@ -105,6 +115,12 @@ type file struct {
 	Sessions []usage.SessionRow `json:"sessions"`
 }
 
+type diskFile struct {
+	Columns  []string           `json:"columns"`
+	Rows     []diskRow          `json:"rows"`
+	Sessions []usage.SessionRow `json:"sessions"`
+}
+
 type Store struct {
 	path     string
 	readOnly bool
@@ -130,7 +146,7 @@ func Open(path string, readOnly bool) *Store {
 	switch {
 	case err != nil:
 		s.Warning = fmt.Sprintf("could not read %s: %v; starting fresh", usage.Tilde(path), err)
-	case !knownLayout(f.Columns):
+	case !KnownLayout(f.Columns):
 		s.Warning = fmt.Sprintf("column layout changed in %s; starting fresh", usage.Tilde(path))
 	default:
 		for _, r := range f.Rows {
@@ -190,11 +206,11 @@ func (s *Store) save() error {
 	if s.path == "" || s.readOnly {
 		return nil
 	}
-	f := file{Columns: Columns, Rows: make([]HourRow, 0, len(s.rows)), Sessions: make([]usage.SessionRow, 0, len(s.sessions))}
+	f := diskFile{Columns: diskColumns, Rows: make([]diskRow, 0, len(s.rows)), Sessions: make([]usage.SessionRow, 0, len(s.sessions))}
 	for _, r := range s.rows {
-		f.Rows = append(f.Rows, r)
+		f.Rows = append(f.Rows, diskRow(r))
 	}
-	sort.Slice(f.Rows, func(i, j int) bool { return f.Rows[i].Key().Less(f.Rows[j].Key()) })
+	sort.Slice(f.Rows, func(i, j int) bool { return HourRow(f.Rows[i]).Key().Less(HourRow(f.Rows[j]).Key()) })
 	for _, x := range s.sessions {
 		f.Sessions = append(f.Sessions, x)
 	}

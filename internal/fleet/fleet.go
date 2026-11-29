@@ -263,6 +263,7 @@ type entry struct {
 	err     string
 	checked time.Time
 	good    time.Time
+	target  string
 }
 
 type Pool struct {
@@ -309,12 +310,13 @@ func (p *Pool) Sync(ctx context.Context) {
 			defer wg.Done()
 			c, cancel := context.WithTimeout(ctx, fetchTimeout)
 			defer cancel()
-			rows, err := Fetch(c, p.run, m, p.days)
+			rows, err := Fetch(c, p.run, m, p.days+1)
 			p.mu.Lock()
 			defer p.mu.Unlock()
+			target := m.SSH + " " + m.Command
 			e := p.state[m.Name]
-			if e == nil {
-				e = &entry{}
+			if e == nil || e.target != target {
+				e = &entry{target: target}
 				p.state[m.Name] = e
 			}
 			e.checked = time.Now()
@@ -335,7 +337,7 @@ func (p *Pool) Current() ([]history.HourRow, []sources.Status, string) {
 	var status []sources.Status
 	for _, m := range p.machines {
 		st := sources.Status{Source: "machine " + m.Name, Path: "ssh " + m.SSH, Status: "pending"}
-		if e := p.state[m.Name]; e != nil {
+		if e := p.state[m.Name]; e != nil && e.target == m.SSH+" "+m.Command {
 			rows = append(rows, e.rows...)
 			for _, r := range e.rows {
 				st.Requests += int(r.Requests)

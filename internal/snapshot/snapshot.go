@@ -279,7 +279,7 @@ func Decode(body []byte) (*Snapshot, error) {
 	if err := json.Unmarshal(body, &s); err != nil {
 		return nil, err
 	}
-	if len(s.Columns) != len(history.Columns) {
+	if !history.KnownLayout(s.Columns) {
 		return nil, fmt.Errorf("snapshot columns %v, want %v", s.Columns, history.Columns)
 	}
 	return &s, nil

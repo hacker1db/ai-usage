@@ -149,3 +149,26 @@ func TestDecodeRejectsHostileRows(t *testing.T) {
 		t.Fatalf("bracketed model rejected: %v", err)
 	}
 }
+
+func TestPoolDropsRowsWhenMachineMovesToAnotherHost(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "dashboard.json")
+	write := func(host string) {
+		if err := os.WriteFile(path, []byte(`{"machines":[{"name":"mini","ssh":"`+host+`"}]}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	body, _ := json.Marshal(NewExport("mini", []history.HourRow{row("mini")}, time.Now()))
+	p := NewPool(func(_ context.Context, _ string, args ...string) ([]byte, string, error) {
+		if strings.Contains(strings.Join(args, " "), "mini-old") {
+			return body, "", nil
+		}
+		return nil, "Could not resolve hostname", errors.New("exit status 255")
+	}, path, 35)
+	write("mini-old")
+	p.Sync(context.Background())
+	write("mini-new")
+	p.Sync(context.Background())
+	if rows, status, _ := p.Current(); len(rows) != 0 || status[0].Status != "unreachable" {
+		t.Fatalf("%+v %+v", rows, status)
+	}
+}
