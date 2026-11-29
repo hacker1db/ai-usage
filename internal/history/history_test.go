@@ -90,3 +90,17 @@ func TestUpgradesLegacyLayoutWithoutLosingRows(t *testing.T) {
 		t.Fatal("session lost in upgrade")
 	}
 }
+
+func TestKeepsRowsFromFourteenColumnLayout(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "hourly.json")
+	body := `{"columns":["hour","tool","profile","model","requests","input","cached","cache_write","output","reasoning","total","sessions","copilot_aiu","cache_write_1h"],` +
+		`"rows":[["2026-11-07T09:00","codex","p","m",3,10,0,0,5,0,15,1,0,0]],"sessions":[]}`
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s := Open(path, true)
+	rows := s.Since("2026-11-07T00:00")
+	if s.Warning != "" || len(rows) != 1 || rows[0].Requests != 3 || rows[0].Machine != "" {
+		t.Fatalf("warning %q rows %+v", s.Warning, rows)
+	}
+}

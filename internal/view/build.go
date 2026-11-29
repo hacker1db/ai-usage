@@ -247,41 +247,50 @@ type StatusRow struct {
 }
 
 type Dashboard struct {
-	Filters     Filters
-	Tab         Tab
-	Metric      Metric
-	Range       Range
-	Burn        Burn
-	Now         time.Time
-	Generated   time.Time
-	Interval    int
-	Subtitle    string
-	TabCounts   map[string]int
-	Hero        Hero
-	Cum         Cumulative
-	Stack       Stacked
-	Cards       []Card
-	Heat        Heatmap
-	Mix         []Mix
-	MixAll      Mix
-	Top         []SessionView
-	TopSub      string
-	Projects    []Project
-	Ownership   Ownership
-	Sessions    []SessionView
-	SessionN    int
-	Models      []ModelRow
-	Work        Workstreams
-	Sources     Sources
-	Costs       Costs
-	APICost     APICost
-	Foot        []string
-	Empty       bool
-	Profiles    []ProfileOpt
-	Profile     ProfileOpt
-	ProfileHint string
+	Filters      Filters
+	Tab          Tab
+	Metric       Metric
+	Range        Range
+	Burn         Burn
+	Now          time.Time
+	Generated    time.Time
+	Interval     int
+	Subtitle     string
+	TabCounts    map[string]int
+	Hero         Hero
+	Cum          Cumulative
+	Stack        Stacked
+	Cards        []Card
+	Heat         Heatmap
+	Mix          []Mix
+	MixAll       Mix
+	Top          []SessionView
+	TopSub       string
+	Projects     []Project
+	Ownership    Ownership
+	Sessions     []SessionView
+	SessionN     int
+	Models       []ModelRow
+	Work         Workstreams
+	Sources      Sources
+	Costs        Costs
+	APICost      APICost
+	Foot         []string
+	Empty        bool
+	Profiles     []ProfileOpt
+	Profile      ProfileOpt
+	ProfileHint  string
+	Machines     []MachineOpt
+	Machine      MachineOpt
+	MachineNotes []string
 
 	match func(tool, profile string) bool
+}
+
+type MachineOpt struct {
+	ID, Label string
+	Local     bool
+	Value     float64
 }
 
 type ProfileOpt struct {
@@ -351,6 +360,7 @@ func Build(s *snapshot.Snapshot, f Filters, now time.Time) Dashboard {
 		Now: now, Generated: s.Meta.Generated, Interval: s.Meta.Interval, TabCounts: map[string]int{}}
 	d.Subtitle = s.Meta.TZ + " · since " + DayLabel(s.Meta.Since) + " · data from " + HourFull(s.Meta.Generated)
 	from := floorHour(now).Add(-time.Duration(d.Range.Hours-1) * hour)
+	s = d.buildMachines(s, from)
 	d.buildProfiles(s, from)
 	d.match = func(t, p string) bool { return d.Tab.Match(t, p) && d.Profile.Match(t, p) }
 
@@ -401,6 +411,65 @@ func Build(s *snapshot.Snapshot, f Filters, now time.Time) Dashboard {
 }
 
 func itoa(n int) string { return Exact(float64(n)) }
+
+func (d *Dashboard) buildMachines(s *snapshot.Snapshot, from time.Time) *snapshot.Snapshot {
+	value := map[string]float64{}
+	var names []string
+	for _, r := range s.Rows {
+		if _, ok := value[r.Machine]; !ok {
+			value[r.Machine] = 0
+			if r.Machine != s.Meta.Machine {
+				names = append(names, r.Machine)
+			}
+		}
+		if r.Tool != usage.ToolProxy && !r.T.Before(from) {
+			value[r.Machine] += d.Metric.Row(r)
+		}
+	}
+	if s.Meta.MachineWarning != "" {
+		d.MachineNotes = append(d.MachineNotes, s.Meta.MachineWarning)
+	}
+	for _, x := range s.Sources {
+		if strings.HasPrefix(x.Source, "machine ") && x.Status != "ok" && x.Status != "pending" && len(x.Errors) > 0 {
+			d.MachineNotes = append(d.MachineNotes, strings.TrimPrefix(x.Source, "machine ")+": "+strings.Join(x.Errors, "; "))
+		}
+	}
+	d.Machine = MachineOpt{Label: "All machines"}
+	if len(names) == 0 {
+		d.Filters.Machine = ""
+		return s
+	}
+	slices.Sort(names)
+	for _, v := range value {
+		d.Machine.Value += v
+	}
+	d.Machines = append(d.Machines, d.Machine,
+		MachineOpt{ID: s.Meta.Machine, Label: s.Meta.Machine + " (this machine)", Local: true, Value: value[s.Meta.Machine]})
+	for _, n := range names {
+		d.Machines = append(d.Machines, MachineOpt{ID: n, Label: n, Value: value[n]})
+	}
+	for _, o := range d.Machines {
+		if o.ID != "" && o.ID == d.Filters.Machine {
+			d.Machine = o
+		}
+	}
+	d.Filters.Machine = d.Machine.ID
+	if d.Machine.ID == "" {
+		return s
+	}
+	cp := *s
+	cp.Rows = nil
+	for _, r := range s.Rows {
+		if r.Machine == d.Machine.ID {
+			cp.Rows = append(cp.Rows, r)
+		}
+	}
+	if !d.Machine.Local {
+		cp.Sessions = nil
+		cp.WorkReport = nil
+	}
+	return &cp
+}
 
 func (d *Dashboard) buildProfiles(s *snapshot.Snapshot, from time.Time) {
 	value := map[string]float64{}

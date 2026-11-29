@@ -16,9 +16,13 @@ import (
 )
 
 var Columns = []string{"hour", "tool", "profile", "model", "requests", "input", "cached", "cache_write",
-	"output", "reasoning", "total", "sessions", "copilot_aiu", "cache_write_1h"}
+	"output", "reasoning", "total", "sessions", "copilot_aiu", "cache_write_1h", "machine"}
 
 var legacyColumns = Columns[:13]
+
+func knownLayout(cols []string) bool {
+	return len(cols) >= len(legacyColumns) && slices.Equal(cols, Columns[:len(cols)])
+}
 
 type HourRow struct {
 	Hour    string
@@ -28,6 +32,7 @@ type HourRow struct {
 	usage.Metrics
 	Sessions   int
 	CopilotAIU float64
+	Machine    string
 	T          time.Time
 }
 
@@ -49,7 +54,7 @@ func parseHour(s string) time.Time {
 
 func (r HourRow) MarshalJSON() ([]byte, error) {
 	return json.Marshal([]any{r.Hour, r.Tool, r.Profile, r.Model, r.Requests, r.Input, r.Cached, r.CacheWrite,
-		r.Output, r.Reasoning, r.Total, r.Sessions, r.CopilotAIU, r.CacheWrite1h})
+		r.Output, r.Reasoning, r.Total, r.Sessions, r.CopilotAIU, r.CacheWrite1h, r.Machine})
 }
 
 func (r *HourRow) UnmarshalJSON(b []byte) error {
@@ -57,7 +62,7 @@ func (r *HourRow) UnmarshalJSON(b []byte) error {
 	if err := json.Unmarshal(b, &a); err != nil {
 		return err
 	}
-	if len(a) != len(Columns) && len(a) != len(legacyColumns) {
+	if len(a) < len(legacyColumns) || len(a) > len(Columns) {
 		return fmt.Errorf("history row has %d columns, want %d", len(a), len(Columns))
 	}
 	strs := []*string{&r.Hour, &r.Tool, &r.Profile, &r.Model}
@@ -83,6 +88,12 @@ func (r *HourRow) UnmarshalJSON(b []byte) error {
 		var n usage.Int
 		_ = n.UnmarshalJSON(a[13])
 		r.CacheWrite1h = int64(n)
+	}
+	r.Machine = ""
+	if len(a) > 14 {
+		if err := json.Unmarshal(a[14], &r.Machine); err != nil {
+			return fmt.Errorf("history row column machine: %w", err)
+		}
 	}
 	r.T = parseHour(r.Hour)
 	return nil
@@ -119,7 +130,7 @@ func Open(path string, readOnly bool) *Store {
 	switch {
 	case err != nil:
 		s.Warning = fmt.Sprintf("could not read %s: %v; starting fresh", usage.Tilde(path), err)
-	case !slices.Equal(f.Columns, Columns) && !slices.Equal(f.Columns, legacyColumns):
+	case !knownLayout(f.Columns):
 		s.Warning = fmt.Sprintf("column layout changed in %s; starting fresh", usage.Tilde(path))
 	default:
 		for _, r := range f.Rows {

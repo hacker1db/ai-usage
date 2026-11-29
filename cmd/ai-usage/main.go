@@ -28,6 +28,8 @@ func main() {
 		err = runReport(args)
 	case "plan-cost":
 		err = runPlanCost(args)
+	case "export":
+		err = runExport(args)
 	case "m365-sync":
 		err = runM365Sync(args)
 	case "version", "-version", "--version":
@@ -53,6 +55,7 @@ commands:
   report   write reports/<today>/{report.md,usage.json,usage.csv}
   cost     retrieve actual Azure or Copilot metered costs as JSON
   plan-cost  total tokens and estimated cost of linked sessions (-session tool|profile|id ...)
+  export   print this machine's hourly usage counts as JSON, for a dashboard on another machine (no prompts, paths, or sessions)
   m365-sync  fetch your Microsoft 365 Copilot daily usage from Microsoft Graph (needs Reports.Read.All)
   version  print the version
 
