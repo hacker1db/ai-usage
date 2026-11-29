@@ -132,7 +132,7 @@ func TestDecodeRejectsHostileRows(t *testing.T) {
 	good.Model = "claude-fable-5-2[1m]"
 	mutate := map[string]func(*history.HourRow){
 		"escape":   func(r *history.HourRow) { r.Profile = "p\x1b[2J" },
-		"long":     func(r *history.HourRow) { r.Model = strings.Repeat("m", 200) },
+		"long":     func(r *history.HourRow) { r.Model = strings.Repeat("m", 300) },
 		"negative": func(r *history.HourRow) { r.Total = -5 },
 		"future":   func(r *history.HourRow) { r.T = time.Now().Add(48 * time.Hour) },
 	}
@@ -170,5 +170,15 @@ func TestPoolDropsRowsWhenMachineMovesToAnotherHost(t *testing.T) {
 	p.Sync(context.Background())
 	if rows, status, _ := p.Current(); len(rows) != 0 || status[0].Status != "unreachable" {
 		t.Fatalf("%+v %+v", rows, status)
+	}
+}
+
+func TestCappedReturnsWhenAChildKeepsStderrOpen(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	_, _, err := capped(ctx, 1024, "/bin/sh", "-c", "sleep 30 & sleep 30")
+	if err == nil || time.Since(start) > 10*time.Second {
+		t.Fatalf("returned after %v: %v", time.Since(start), err)
 	}
 }

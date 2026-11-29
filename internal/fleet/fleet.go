@@ -31,7 +31,7 @@ const (
 	hourLayout     = "2006-01-02T15:04Z07:00"
 	maxRows        = 200000
 	maxPairs       = 256
-	maxLabel       = 128
+	maxLabel       = 256
 )
 
 type Machine struct {
@@ -197,6 +197,7 @@ func Command(ctx context.Context, name string, args ...string) ([]byte, string, 
 
 func capped(ctx context.Context, limit int, name string, args ...string) ([]byte, string, error) {
 	cmd := exec.CommandContext(ctx, name, args...)
+	cmd.WaitDelay = 5 * time.Second
 	stderr := &headBuffer{max: maxStderrBytes}
 	cmd.Stderr = stderr
 	pipe, err := cmd.StdoutPipe()
@@ -271,6 +272,7 @@ type Pool struct {
 	config string
 	days   int
 
+	syncMu   sync.Mutex
 	mu       sync.Mutex
 	machines []Machine
 	warning  string
@@ -299,6 +301,8 @@ func (p *Pool) Loop(ctx context.Context, wake func()) {
 }
 
 func (p *Pool) Sync(ctx context.Context) {
+	p.syncMu.Lock()
+	defer p.syncMu.Unlock()
 	machines, warn := LoadConfig(p.config)
 	p.mu.Lock()
 	p.machines, p.warning = machines, warn
