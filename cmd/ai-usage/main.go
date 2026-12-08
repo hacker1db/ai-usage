@@ -90,7 +90,8 @@ func sourceFlags(fs *flag.FlagSet) func() sources.Options {
 	m365 := fs.String("m365-store", d.M365Store, "Microsoft 365 Copilot store written by m365-sync")
 	return func() sources.Options {
 		o := sources.Options{CodexHome: *codex, CodexExtra: sources.DefaultCodexExtras(*codex), CopilotDB: *copilot,
-			AntigravityHome: *antigravity, PiHome: *pi, ProxyLog: *proxy, GatewayLog: *gw, M365Store: *m365}
+			AntigravityHome: *antigravity, AntigravityExtra: sources.DefaultAntigravityExtras(*antigravity),
+			PiHome: *pi, ProxyLog: *proxy, GatewayLog: *gw, M365Store: *m365}
 		if len(claude) > 0 {
 			o.Claude = claude
 		}

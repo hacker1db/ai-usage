@@ -15,11 +15,12 @@ type Options struct {
 	CodexExtra []string
 	CopilotDB  string
 
-	AntigravityHome string
-	PiHome          string
-	ProxyLog        string
-	GatewayLog      string
-	M365Store       string // written by `ai-usage m365-sync`
+	AntigravityHome  string
+	AntigravityExtra []string
+	PiHome           string
+	ProxyLog         string
+	GatewayLog       string
+	M365Store        string // written by `ai-usage m365-sync`
 }
 
 func DefaultOptions() Options {
@@ -32,14 +33,15 @@ func DefaultOptions() Options {
 		piHome = "~/.pi/agent"
 	}
 	return Options{
-		CodexHome:       codex,
-		CodexExtra:      DefaultCodexExtras(codex),
-		CopilotDB:       "~/.copilot/session-store.db",
-		AntigravityHome: "~/.gemini/antigravity-cli",
-		PiHome:          piHome,
-		ProxyLog:        "~/Library/Logs/foundry-entra-proxy/proxy.log",
-		GatewayLog:      "~/Library/Logs/ai-gateway/gateway.log",
-		M365Store:       usage.Tilde(paths.M365Store()),
+		CodexHome:        codex,
+		CodexExtra:       DefaultCodexExtras(codex),
+		CopilotDB:        "~/.copilot/session-store.db",
+		AntigravityHome:  "~/.gemini/antigravity-cli",
+		AntigravityExtra: DefaultAntigravityExtras("~/.gemini/antigravity-cli"),
+		PiHome:           piHome,
+		ProxyLog:         "~/Library/Logs/foundry-entra-proxy/proxy.log",
+		GatewayLog:       "~/Library/Logs/ai-gateway/gateway.log",
+		M365Store:        usage.Tilde(paths.M365Store()),
 	}
 }
 
@@ -62,6 +64,25 @@ func (o Options) CodexHomes() []string {
 		return dedupeHomes(o.CodexExtra)
 	}
 	return dedupeHomes(append([]string{o.CodexHome}, o.CodexExtra...))
+}
+
+func DefaultAntigravityExtras(primary string) []string {
+	var out []string
+	m, _ := filepath.Glob(filepath.Join(usage.Home, ".t3", "userdata", "providers", "antigravity", "*", "antigravity-acp"))
+	for _, p := range m {
+		if isDir(filepath.Join(p, antigravityConvDir)) {
+			out = append(out, usage.Tilde(p))
+		}
+	}
+	sort.Strings(out)
+	return dedupeHomes(append([]string{primary}, out...))[1:]
+}
+
+func (o Options) AntigravityHomes() []string {
+	if o.AntigravityHome == "" {
+		return dedupeHomes(o.AntigravityExtra)
+	}
+	return dedupeHomes(append([]string{o.AntigravityHome}, o.AntigravityExtra...))
 }
 
 func dedupeHomes(paths []string) []string {
@@ -112,8 +133,8 @@ func CollectAll(agg *usage.Aggregator, o Options, c *Caches) ([]Status, Stats) {
 		status = append(status, CollectCodex(agg, home, c.Codex))
 	}
 	status = append(status, CollectCopilot(agg, o.CopilotDB))
-	if o.AntigravityHome != "" {
-		status = append(status, CollectAntigravity(agg, o.AntigravityHome))
+	for _, home := range o.AntigravityHomes() {
+		status = append(status, CollectAntigravity(agg, home))
 	}
 	if o.PiHome != "" {
 		status = append(status, CollectPi(agg, o.PiHome, c.Pi))
