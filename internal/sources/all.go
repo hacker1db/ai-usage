@@ -16,6 +16,7 @@ type Options struct {
 	CopilotDB  string
 
 	AntigravityHome string
+	PiHome          string
 	ProxyLog        string
 	GatewayLog      string
 	M365Store       string // written by `ai-usage m365-sync`
@@ -26,11 +27,16 @@ func DefaultOptions() Options {
 	if codex == "" {
 		codex = "~/.codex"
 	}
+	piHome := os.Getenv("PI_CODING_AGENT_DIR")
+	if piHome == "" {
+		piHome = "~/.pi/agent"
+	}
 	return Options{
 		CodexHome:       codex,
 		CodexExtra:      DefaultCodexExtras(codex),
 		CopilotDB:       "~/.copilot/session-store.db",
 		AntigravityHome: "~/.gemini/antigravity-cli",
+		PiHome:          piHome,
 		ProxyLog:        "~/Library/Logs/foundry-entra-proxy/proxy.log",
 		GatewayLog:      "~/Library/Logs/ai-gateway/gateway.log",
 		M365Store:       usage.Tilde(paths.M365Store()),
@@ -80,10 +86,11 @@ func dedupeHomes(paths []string) []string {
 type Caches struct {
 	Claude *FileCache[ClaudeFile]
 	Codex  *FileCache[CodexFile]
+	Pi     *FileCache[PiFile]
 }
 
 func NewCaches() *Caches {
-	return &Caches{Claude: NewFileCache[ClaudeFile](), Codex: NewFileCache[CodexFile]()}
+	return &Caches{Claude: NewFileCache[ClaudeFile](), Codex: NewFileCache[CodexFile](), Pi: NewFileCache[PiFile]()}
 }
 
 func CollectAll(agg *usage.Aggregator, o Options, c *Caches) ([]Status, Stats) {
@@ -92,6 +99,10 @@ func CollectAll(agg *usage.Aggregator, o Options, c *Caches) ([]Status, Stats) {
 	}
 	c.Claude.Start()
 	c.Codex.Start()
+	if c.Pi == nil {
+		c.Pi = NewFileCache[PiFile]()
+	}
+	c.Pi.Start()
 	dirs := o.Claude
 	if dirs == nil {
 		dirs = DefaultClaudeDirs()
@@ -104,6 +115,9 @@ func CollectAll(agg *usage.Aggregator, o Options, c *Caches) ([]Status, Stats) {
 	if o.AntigravityHome != "" {
 		status = append(status, CollectAntigravity(agg, o.AntigravityHome))
 	}
+	if o.PiHome != "" {
+		status = append(status, CollectPi(agg, o.PiHome, c.Pi))
+	}
 	status = append(status, CollectProxy(agg, o.ProxyLog))
 	status = append(status, CollectGateway(agg, o.GatewayLog))
 	if o.M365Store != "" {
@@ -111,8 +125,9 @@ func CollectAll(agg *usage.Aggregator, o Options, c *Caches) ([]Status, Stats) {
 	}
 	c.Claude.Prune()
 	c.Codex.Prune()
-	a, b := c.Claude.Stats(), c.Codex.Stats()
-	return status, Stats{Hits: a.Hits + b.Hits, Misses: a.Misses + b.Misses}
+	c.Pi.Prune()
+	a, b, p := c.Claude.Stats(), c.Codex.Stats(), c.Pi.Stats()
+	return status, Stats{Hits: a.Hits + b.Hits + p.Hits, Misses: a.Misses + b.Misses + p.Misses}
 }
 
 func CopilotUsed(o Options) bool {

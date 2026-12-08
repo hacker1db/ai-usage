@@ -7,12 +7,13 @@ import (
 	"ai-usage/internal/usage"
 )
 
-const AsOf = "2026-11-12"
+const AsOf = "2026-12-06"
 
 var Sources = []string{
 	"https://platform.claude.com/docs/en/about-claude/pricing",
 	"https://developers.openai.com/api/docs/pricing",
 	"https://docs.github.com/en/copilot/reference/copilot-billing/models-and-pricing",
+	"https://docs.subq.ai",
 }
 
 const CopilotCreditUSD = 0.01
@@ -27,6 +28,10 @@ func anthropic(in, read, out float64) Price {
 
 func openai(in, read, out float64) Price {
 	return Price{Input: in, CacheWrite: in * 1.25, CacheWrite1h: in * 1.25, CacheRead: read, Output: out}
+}
+
+func subq(in, read, out float64) Price {
+	return Price{Input: in, CacheRead: read, Output: out}
 }
 
 var Table = map[string]Price{
@@ -57,6 +62,11 @@ var Table = map[string]Price{
 	"gpt-6-sol":     openai(2, 0.20, 10),
 	"gpt-6.1-terra": openai(1, 0.05, 5),
 	"gpt-6-luna":    openai(0.10, 0.01, 0.50),
+
+	"subq-savant-1.4":    subq(0.10, 0.01, 0.50),
+	"subq-savant-latest": subq(0.10, 0.01, 0.50),
+	"subq-snap-1.3":      subq(0.04, 0, 0),
+	"subq-snap-latest":   subq(0.04, 0, 0),
 }
 
 func Lookup(model string) (Price, bool) {

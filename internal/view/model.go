@@ -55,6 +55,8 @@ func DetailGroupOf(tool, profile string) Group {
 		label = "Gateway"
 	case usage.ToolM365:
 		label = "M365 Copilot"
+	case usage.ToolPi:
+		label = "Pi"
 	}
 	if profile != "" {
 		label += " · " + profile
@@ -85,6 +87,7 @@ var Tabs = []Tab{
 	{Option{"foundry", "Foundry"}, func(t, p string) bool { return p == "work-foundry" && t != usage.ToolProxy }},
 	{Option{"gateway", "Gateway"}, func(t, _ string) bool { return t == usage.ToolGateway }},
 	{Option{"m365", "M365 Copilot"}, func(t, _ string) bool { return t == usage.ToolM365 }},
+	{Option{"pi", "Pi"}, func(t, _ string) bool { return t == usage.ToolPi }},
 }
 
 type Metric struct {
