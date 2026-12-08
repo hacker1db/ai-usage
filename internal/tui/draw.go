@@ -80,7 +80,7 @@ func drawHeader(doc *Doc, d *view.Dashboard, th Theme, st Status) {
 		}
 		tabs.T(label, s)
 	}
-	tabs.T("  tab/1-7", th.Muted())
+	tabs.T("  tab/1-9", th.Muted())
 	doc.Add(tabs)
 
 	ctl := new(B)

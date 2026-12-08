@@ -84,12 +84,13 @@ func sourceFlags(fs *flag.FlagSet) func() sources.Options {
 	codex := fs.String("codex-home", d.CodexHome, "Codex home")
 	copilot := fs.String("copilot-db", d.CopilotDB, "Copilot CLI session store")
 	antigravity := fs.String("antigravity-home", d.AntigravityHome, "Antigravity CLI data dir")
+	pi := fs.String("pi-home", d.PiHome, "Pi agent data dir")
 	proxy := fs.String("proxy-log", d.ProxyLog, "foundry-entra-proxy log")
 	gw := fs.String("gateway-log", d.GatewayLog, "ai-gateway log")
 	m365 := fs.String("m365-store", d.M365Store, "Microsoft 365 Copilot store written by m365-sync")
 	return func() sources.Options {
 		o := sources.Options{CodexHome: *codex, CodexExtra: sources.DefaultCodexExtras(*codex), CopilotDB: *copilot,
-			AntigravityHome: *antigravity, ProxyLog: *proxy, GatewayLog: *gw, M365Store: *m365}
+			AntigravityHome: *antigravity, PiHome: *pi, ProxyLog: *proxy, GatewayLog: *gw, M365Store: *m365}
 		if len(claude) > 0 {
 			o.Claude = claude
 		}

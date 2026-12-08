@@ -47,6 +47,12 @@
       "kind": "openai",
       "base_url": "http://127.0.0.1:8787/openai/v1",
       "auth": { "type": "file", "file": "~/.config/foundry-entra-proxy/client.key" }
+    },
+    "subq": {
+      "kind": "openai",
+      "base_url": "https://api.subq.ai/v1",
+      "auth": { "type": "env", "env": "SUBQ_API_KEY" },
+      "max_tokens_field": "max_tokens"
     }
   },
   "models": {
@@ -55,6 +61,7 @@
     "claude-sonnet-5-5": { "provider": "work-foundry-claude" },
     "claude-opus-5-5": { "provider": "anthropic-api" },
     "gh-gpt": { "provider": "github-models", "model": "openai/gpt-6.1-sol" },
-    "gpt-6-astra": { "provider": "openai-api" }
+    "gpt-6-astra": { "provider": "openai-api" },
+    "subq-savant-1.4": { "provider": "subq" }
   }
 }
