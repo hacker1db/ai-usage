@@ -18,21 +18,11 @@ type margin struct{ top, right, bottom, left float64 }
 func slotClass(prefix string, slot int) string { return prefix + strconv.Itoa(slot) }
 
 func groupSlot(key string) int {
-	for _, g := range view.Groups {
-		if g.Key == key {
-			return g.Slot
-		}
-	}
-	return 0
+	return view.GroupByKey(key).Slot
 }
 
 func groupLabel(key string) string {
-	for _, g := range view.Groups {
-		if g.Key == key {
-			return g.Label
-		}
-	}
-	return view.Other.Label
+	return view.GroupByKey(key).Label
 }
 
 func yGrid(s *svg, m margin, h, yMax float64, y func(float64) float64) {

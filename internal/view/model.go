@@ -3,6 +3,7 @@ package view
 import (
 	"net/url"
 	"regexp"
+	"sort"
 	"strings"
 
 	"ai-usage/internal/history"
@@ -37,11 +38,43 @@ var groupByKey = func() map[string]Group {
 	return m
 }()
 
-func GroupOf(tool, profile string) Group {
-	if g, ok := groupByKey[tool+":"+profile]; ok {
+func GroupByKey(key string) Group {
+	if g, ok := groupByKey[key]; ok {
 		return g
 	}
+	if tool, profile, ok := strings.Cut(key, ":"); ok && tool == usage.ToolPi && profile != "" {
+		return Group{Key: key, Label: "Pi · " + profile, Slot: Other.Slot}
+	}
 	return Other
+}
+
+func GroupOf(tool, profile string) Group {
+	return GroupByKey(tool + ":" + profile)
+}
+
+func OrderedGroups(keys map[string]bool) []Group {
+	var out []Group
+	seen := map[string]bool{}
+	for _, g := range Groups {
+		if keys[g.Key] {
+			out = append(out, g)
+			seen[g.Key] = true
+		}
+	}
+	var extra []string
+	for k := range keys {
+		if !seen[k] && k != Other.Key {
+			extra = append(extra, k)
+		}
+	}
+	sort.Strings(extra)
+	for _, k := range extra {
+		out = append(out, GroupByKey(k))
+	}
+	if keys[Other.Key] {
+		out = append(out, Other)
+	}
+	return out
 }
 
 func DetailGroupOf(tool, profile string) Group {

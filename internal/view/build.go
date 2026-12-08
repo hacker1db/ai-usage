@@ -417,14 +417,15 @@ func (d *Dashboard) buildProfiles(s *snapshot.Snapshot, from time.Time) {
 			value[k] += d.Metric.Row(r)
 		}
 	}
-	have := func(k string) bool { _, ok := pairs[k]; return ok }
-	order := append(append([]Group(nil), Groups...), Other)
+	keys := map[string]bool{}
+	for k := range pairs {
+		keys[k] = true
+	}
+	order := OrderedGroups(keys)
 	all := ProfileOpt{Label: "All profiles"}
 	for _, g := range order {
-		if have(g.Key) {
-			all.Members = append(all.Members, g)
-			all.Value += value[g.Key]
-		}
+		all.Members = append(all.Members, g)
+		all.Value += value[g.Key]
 	}
 	d.Profiles = append(d.Profiles, all)
 	setNames := map[string]bool{}
@@ -446,7 +447,7 @@ func (d *Dashboard) buildProfiles(s *snapshot.Snapshot, from time.Time) {
 	}
 	for _, g := range order {
 
-		if have(g.Key) && !setNames[g.Key] {
+		if !setNames[g.Key] {
 			d.Profiles = append(d.Profiles, ProfileOpt{ID: g.Key, Label: g.Label, Members: []Group{g}, Value: value[g.Key]})
 		}
 	}
@@ -578,27 +579,31 @@ func (d *Dashboard) buildStack(rows []history.HourRow) {
 		end = sod.Add(time.Duration(math.Ceil(float64(now.Sub(sod))/float64(bh))) * bh)
 	}
 	start := end.Add(-time.Duration(n) * bh)
-	all := append(append([]Group(nil), Groups...), Other)
-	vals := make([][]float64, len(all))
-	for i := range vals {
-		vals[i] = make([]float64, n)
-	}
+	keys := map[string]bool{}
+	vals := map[string][]float64{}
 	for _, row := range rows {
 		i := int(math.Floor(float64(row.T.Sub(start)) / float64(bh)))
 		if i < 0 || i >= n {
 			continue
 		}
-		vals[GroupOf(row.Tool, row.Profile).order()][i] += d.Metric.Row(row)
+		k := GroupOf(row.Tool, row.Profile).Key
+		keys[k] = true
+		v := vals[k]
+		if v == nil {
+			v = make([]float64, n)
+			vals[k] = v
+		}
+		v[i] += d.Metric.Row(row)
 	}
 	st := Stacked{Start: start, N: n, BucketHours: r.Bucket, Totals: make([]float64, n)}
-	for gi, g := range all {
+	for _, g := range OrderedGroups(keys) {
 		t := 0.0
-		for i, v := range vals[gi] {
+		for i, v := range vals[g.Key] {
 			t += v
 			st.Totals[i] += v
 		}
 		if t > 0 {
-			st.Series = append(st.Series, Series{g, vals[gi], t})
+			st.Series = append(st.Series, Series{g, vals[g.Key], t})
 		}
 	}
 	mx := 0.0
@@ -624,13 +629,13 @@ func (d *Dashboard) buildCards(s *snapshot.Snapshot, rows []history.HourRow, fro
 		k := GroupOf(r.Tool, r.Profile).Key
 		byGroup[k] = append(byGroup[k], r)
 	}
-	all := append(append([]Group(nil), Groups...), Other)
+	keys := map[string]bool{}
+	for k := range byGroup {
+		keys[k] = true
+	}
 	sum := 0.0
-	for _, g := range all {
-		gr, ok := byGroup[g.Key]
-		if !ok {
-			continue
-		}
+	for _, g := range OrderedGroups(keys) {
+		gr := byGroup[g.Key]
 		c := Card{Group: g, Total: sumSince(gr, d.Metric.Row, from, time.Time{}),
 			Requests: sumSince(gr, func(r history.HourRow) float64 { return float64(r.Requests) }, from, time.Time{}),
 			Burn:     rate(gr, d.Metric.Row, d.Now, d.Burn.Hours)}
@@ -739,8 +744,12 @@ func (d *Dashboard) buildMix(rows []history.HourRow, from time.Time) {
 		m.Fresh += float64(max(r.Input-r.Cached, 0))
 		m.Output += float64(r.Output)
 	}
+	keys := map[string]bool{}
+	for k := range by {
+		keys[k] = true
+	}
 	d.MixAll = Mix{Group: Group{Key: "all", Label: "All in tab"}}
-	for _, g := range append(append([]Group(nil), Groups...), Other) {
+	for _, g := range OrderedGroups(keys) {
 		if m, ok := by[g.Key]; ok && m.Total() > 0 {
 			d.Mix = append(d.Mix, *m)
 			d.MixAll.Cached += m.Cached
@@ -945,7 +954,16 @@ func (d *Dashboard) buildProjects(sessions []SessionView) {
 	if len(list) > 12 {
 		list = list[:12]
 	}
-	order := append(append([]Group(nil), Groups...), Other)
+	keys := map[string]bool{}
+	for _, pm := range parts {
+		for k := range pm {
+			keys[k] = true
+		}
+	}
+	for k := range restParts {
+		keys[k] = true
+	}
+	order := OrderedGroups(keys)
 	split := func(m map[string]float64) []Named {
 		var out []Named
 		for _, g := range order {

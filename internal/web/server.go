@@ -281,13 +281,7 @@ var funcs = template.FuncMap{
 				used[part.Name] = true
 			}
 		}
-		var out []view.Group
-		for _, g := range append(append([]view.Group(nil), view.Groups...), view.Other) {
-			if used[g.Key] {
-				out = append(out, g)
-			}
-		}
-		return out
+		return view.OrderedGroups(used)
 	},
 	"hasCross": func(ds []view.DayPair) bool {
 		for _, d := range ds {
