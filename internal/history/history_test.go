@@ -1,6 +1,7 @@
 package history
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
@@ -88,5 +89,51 @@ func TestUpgradesLegacyLayoutWithoutLosingRows(t *testing.T) {
 	}
 	if _, ok := re.Session("claude-code|personal|s1"); !ok {
 		t.Fatal("session lost in upgrade")
+	}
+}
+
+func TestKeepsRowsFromFourteenColumnLayout(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "hourly.json")
+	body := `{"columns":["hour","tool","profile","model","requests","input","cached","cache_write","output","reasoning","total","sessions","copilot_aiu","cache_write_1h"],` +
+		`"rows":[["2026-11-07T09:00","codex","p","m",3,10,0,0,5,0,15,1,0,0]],"sessions":[]}`
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s := Open(path, true)
+	rows := s.Since("2026-11-07T00:00")
+	if s.Warning != "" || len(rows) != 1 || rows[0].Requests != 3 || rows[0].Machine != "" {
+		t.Fatalf("warning %q rows %+v", s.Warning, rows)
+	}
+}
+
+func TestSaveKeepsLayoutOlderBinariesRead(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "hourly.json")
+	s := Open(path, false)
+	r := FromUsage(usage.Row{Key: usage.Key{Bucket: "2026-11-07T09:00", Tool: "codex", Profile: "p", Model: "m"}, Metrics: usage.Metrics{Requests: 1}})
+	r.Machine = "mini"
+	if _, err := s.Merge([]HourRow{r}, nil); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var f struct {
+		Columns []string            `json:"columns"`
+		Rows    [][]json.RawMessage `json:"rows"`
+	}
+	if err := json.Unmarshal(raw, &f); err != nil || len(f.Columns) != 14 || len(f.Rows) != 1 || len(f.Rows[0]) != 14 {
+		t.Fatalf("%v %v %v", err, f.Columns, f.Rows)
+	}
+}
+
+func TestOversizedHeaderStartsFreshWithoutPanic(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "hourly.json")
+	cols, _ := json.Marshal(append(append([]string{}, Columns...), "extra"))
+	if err := os.WriteFile(path, []byte(`{"columns":`+string(cols)+`,"rows":[],"sessions":[]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if s := Open(path, true); s.Warning == "" {
+		t.Fatal("accepted unknown layout")
 	}
 }

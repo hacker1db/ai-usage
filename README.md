@@ -182,6 +182,38 @@ other sites can't trigger it. It sends a strict CSP (`script-src 'self'`, `style
 inline styles: chart colors are CSS classes) and escapes every value through `html/template` or the
 SVG builder. Tooltip data is rendered with `textContent` only.
 
+## Several machines
+
+One dashboard can show usage from your other machines. The machine that runs `serve` or `tui`
+(for example your work computer) pulls each listed machine's hourly counts over SSH, with your
+existing SSH keys. Nothing is pushed, synced, or stored in a cloud service, and no password is
+ever asked for (`ssh -o BatchMode=yes`).
+
+On each machine you pull from:
+
+1. Install `ai-usage` and turn on **Remote Login** (System Settings → General → Sharing).
+2. From the dashboard machine, check that `ssh <host> true` works without a prompt.
+
+On the dashboard machine, list them in `dashboard.json`:
+
+```json
+{ "machines": [
+  { "name": "mini", "ssh": "mini.local" },
+  { "name": "studio", "ssh": "me@studio.local", "command": "/opt/homebrew/bin/ai-usage" }
+] }
+```
+
+`ssh` is a host or `user@host` from your SSH config. `command` defaults to `ai-usage`; set the full
+path when the SSH login shell can't find it. Every 5 minutes the dashboard runs
+`ssh <host> <command> export -days <days>` and adds the rows to every chart under a **Machines**
+filter (`?machine=mini` on the web, `h`/`H` in the TUI). Rows are tagged with this file's `name`.
+
+`ai-usage export` prints only hourly counts per tool, profile, and model (tokens, requests, Copilot
+credits), in UTC. It leaves out sessions, titles, prompts, paths, repositories, and billing, so
+session lists, ownership, and the Costs cards cover this machine only. A machine that can't be
+reached keeps its last good data on screen, and the status line says why, for example
+`mini.local refused your SSH key; run: ssh-copy-id mini.local`.
+
 ## Report
 
 ```zsh

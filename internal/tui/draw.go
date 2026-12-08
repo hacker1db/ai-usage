@@ -104,6 +104,7 @@ func drawHeader(doc *Doc, d *view.Dashboard, th Theme, st Status) {
 	group("range", view.RangeOptions(), d.Filters.Range, "r")
 	group("burn", view.BurnOptions(), d.Filters.Burn, "b")
 	doc.Add(ctl)
+	drawMachineBar(doc, d, th)
 	drawProfileBar(doc, d, th)
 	doc.Text(strings.Repeat("─", doc.W), Style{FG: th.Ink.Axis})
 }
@@ -114,6 +115,24 @@ func tabColor(th Theme, id string) string {
 		return palette.Accent[th.Mode][1]
 	}
 	return th.Series(slot)
+}
+
+func drawMachineBar(doc *Doc, d *view.Dashboard, th Theme) {
+	if len(d.Machines) > 0 {
+		line := new(B).T("machine ", th.Muted())
+		for _, o := range d.Machines {
+			st := th.Muted()
+			if o.ID == d.Machine.ID {
+				st = Style{FG: th.Ink.Primary, Bold: true, Underline: true}
+			}
+			line.Sp(1).T(o.Label, st).Sp(2)
+		}
+		line.T("(h)", th.Muted())
+		doc.Add(line)
+	}
+	for _, n := range d.MachineNotes {
+		doc.Add(new(B).T("! "+Truncate(n, max(doc.W-2, 10)), th.Muted()))
+	}
 }
 
 func drawProfileBar(doc *Doc, d *view.Dashboard, th Theme) {
