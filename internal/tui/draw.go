@@ -564,12 +564,7 @@ func hbar(b *B, share float64, w int, st, empty Style) {
 }
 
 func groupByKey(key string) view.Group {
-	for _, g := range view.Groups {
-		if g.Key == key {
-			return g
-		}
-	}
-	return view.Other
+	return view.GroupByKey(key)
 }
 
 func ownSuffix(d *view.Dashboard) string {
@@ -650,10 +645,8 @@ func drawProjects(doc *Doc, d *view.Dashboard, th Theme) {
 		doc.Add(b)
 	}
 	var series []view.Series
-	for _, g := range append(append([]view.Group(nil), view.Groups...), view.Other) {
-		if used[g.Key] {
-			series = append(series, view.Series{Group: g})
-		}
+	for _, g := range view.OrderedGroups(used) {
+		series = append(series, view.Series{Group: g})
 	}
 	b := new(B).Sp(nameW)
 	for _, se := range series {
