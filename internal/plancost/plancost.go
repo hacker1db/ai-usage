@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	listprice "ai-usage/internal/pricing"
 	"ai-usage/internal/usage"
 )
 
@@ -128,6 +129,16 @@ func decodePrice(raw json.RawMessage) (Price, error) {
 }
 
 func (p *Pricing) Lookup(model string) (Price, bool) {
+	if v, ok := p.lookup(model); ok {
+		return v, true
+	}
+	if base, long := strings.CutSuffix(model, listprice.LongSuffix); long {
+		return p.lookup(base)
+	}
+	return Price{}, false
+}
+
+func (p *Pricing) lookup(model string) (Price, bool) {
 	if p == nil {
 		return Price{}, false
 	}
