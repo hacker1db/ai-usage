@@ -38,6 +38,10 @@ func addRow(e *pricing.Estimate, r history.HourRow) {
 		e.AddCredits(r.CopilotAIU, r.Metrics)
 		return
 	}
+	if r.Tool == usage.ToolPi && r.Profile == "fleet-local" {
+		e.Priced += r.Total
+		return
+	}
 	e.Add(r.Model, r.Metrics)
 }
 

@@ -21,7 +21,29 @@ const AntigravityProfile = "google"
 
 const antigravityConvDir = "conversations"
 
+type antigravityDedupe struct {
+	resp map[string]struct{}
+	step map[string]struct{}
+}
+
+func newAntigravityDedupe() *antigravityDedupe {
+	return &antigravityDedupe{resp: map[string]struct{}{}, step: map[string]struct{}{}}
+}
+
 func CollectAntigravity(agg *usage.Aggregator, home string) Status {
+	return collectAntigravityHome(agg, home, newAntigravityDedupe())
+}
+
+func CollectAntigravityHomes(agg *usage.Aggregator, homes []string) []Status {
+	dedupe := newAntigravityDedupe()
+	out := make([]Status, 0, len(homes))
+	for _, home := range homes {
+		out = append(out, collectAntigravityHome(agg, home, dedupe))
+	}
+	return out
+}
+
+func collectAntigravityHome(agg *usage.Aggregator, home string, dedupe *antigravityDedupe) Status {
 	home = usage.ExpandHome(home)
 	st := Status{Source: usage.ToolAntigravity, Path: usage.Tilde(home)}
 	convDir := filepath.Join(home, antigravityConvDir)
@@ -45,7 +67,7 @@ func CollectAntigravity(agg *usage.Aggregator, home string) Status {
 			continue
 		}
 		id := strings.TrimSuffix(filepath.Base(db), ".db")
-		recs, err := readAntigravityConversation(ctx, db)
+		recs, err := readAntigravityConversation(ctx, db, id, dedupe)
 		if err != nil {
 			errs = append(errs, usage.Tilde(db)+": "+err.Error())
 			continue
@@ -77,25 +99,22 @@ func newest(db string) time.Time {
 }
 
 func queryAntigravity[T any](ctx context.Context, db, sql string) ([]T, error) {
-	rows, err := queryJSON[T](ctx, sqliteURI(db, "mode=ro"), sql)
-	if err == nil {
-		return rows, nil
-	}
-	if fi, werr := os.Stat(db + "-wal"); werr == nil && fi.Size() > 0 {
-		return nil, err
-	}
-	return queryJSON[T](ctx, sqliteURI(db, "immutable=1"), sql)
+	return querySQLiteReadOnly[T](ctx, db, sql)
 }
 
 func sqliteURI(path, query string) string {
 	return (&url.URL{Scheme: "file", Path: path, RawQuery: query}).String()
 }
 
-func readAntigravityConversation(ctx context.Context, db string) ([]usage.Record, error) {
+func readAntigravityConversation(ctx context.Context, db, convID string, dedupe *antigravityDedupe) ([]usage.Record, error) {
+	type stepRow struct {
+		Idx  usage.Int `json:"i"`
+		Data usage.Str `json:"d"`
+	}
 	type hexRow struct {
 		Data usage.Str `json:"d"`
 	}
-	steps, err := queryAntigravity[hexRow](ctx, db, "SELECT hex(metadata) AS d FROM steps WHERE metadata IS NOT NULL ORDER BY idx")
+	steps, err := queryAntigravity[stepRow](ctx, db, "SELECT idx AS i, hex(metadata) AS d FROM steps WHERE metadata IS NOT NULL ORDER BY idx")
 	if err != nil {
 		return nil, err
 	}
@@ -116,9 +135,22 @@ func readAntigravityConversation(ctx context.Context, db string) ([]usage.Record
 		if err != nil {
 			continue
 		}
-		r, enum, ok := antigravityStepUsage(b)
+		r, enum, respID, ok := parseAntigravityStep(b)
 		if !ok {
 			continue
+		}
+		if dedupe != nil {
+			stepKey := fmt.Sprintf("%s|%d", convID, int64(s.Idx))
+			if _, dup := dedupe.step[stepKey]; dup {
+				continue
+			}
+			if respID != "" {
+				if _, dup := dedupe.resp[respID]; dup {
+					continue
+				}
+				dedupe.resp[respID] = struct{}{}
+			}
+			dedupe.step[stepKey] = struct{}{}
 		}
 		r.Model = names[enum]
 		if r.Model == "" {
@@ -132,12 +164,14 @@ func readAntigravityConversation(ctx context.Context, db string) ([]usage.Record
 const (
 	agStepCreated = 1
 	agStepUsage   = 9
+	agStepModel   = 11
 
 	agUsageModel      = 1
 	agUsageInput      = 2
 	agUsageOutput     = 3
 	agUsageCacheWrite = 4
 	agUsageCacheRead  = 5
+	agUsageRespID     = 7
 	agUsageThinking   = 9
 
 	agGenInfo      = 1
@@ -146,17 +180,25 @@ const (
 )
 
 func antigravityStepUsage(b []byte) (r usage.Record, enum uint64, ok bool) {
+	r, enum, _, ok = parseAntigravityStep(b)
+	return r, enum, ok
+}
+
+func parseAntigravityStep(b []byte) (r usage.Record, enum uint64, respID string, ok bool) {
 	var created, stats []byte
+	var stepModel uint64
 	err := pbEach(b, func(f int, v uint64, sub []byte) {
 		switch f {
 		case agStepCreated:
 			created = sub
 		case agStepUsage:
 			stats = sub
+		case agStepModel:
+			stepModel = v
 		}
 	})
 	if err != nil || stats == nil || created == nil {
-		return r, 0, false
+		return r, 0, "", false
 	}
 	var sec, nanos uint64
 	_ = pbEach(created, func(f int, v uint64, _ []byte) {
@@ -168,7 +210,7 @@ func antigravityStepUsage(b []byte) (r usage.Record, enum uint64, ok bool) {
 		}
 	})
 	var in, out, cw, cr, think uint64
-	if pbEach(stats, func(f int, v uint64, _ []byte) {
+	if pbEach(stats, func(f int, v uint64, sub []byte) {
 		switch f {
 		case agUsageModel:
 			enum = v
@@ -180,18 +222,28 @@ func antigravityStepUsage(b []byte) (r usage.Record, enum uint64, ok bool) {
 			cw = v
 		case agUsageCacheRead:
 			cr = v
+		case agUsageRespID:
+			if sub != nil {
+				respID = string(sub)
+			}
 		case agUsageThinking:
 			think = v
 		}
-	}) != nil || sec == 0 || in+out+cw+cr == 0 {
-		return r, 0, false
+	}) != nil || sec == 0 || in+out+cw+cr+think == 0 {
+		return r, 0, "", false
+	}
+	if enum == 0 {
+		enum = stepModel
+	}
+	if out == 0 && think > 0 {
+		out = think
 	}
 	r = usage.Record{
 		Time:  time.Unix(int64(sec), int64(nanos)).UTC(),                     //nolint:gosec // G115: protobuf timestamps fit int64
 		Input: int64(in + cr + cw), Cached: int64(cr), CacheWrite: int64(cw), //nolint:gosec // G115: token counts
 		Output: int64(out), Reasoning: int64(think), //nolint:gosec // G115: token counts
 	}
-	return r, enum, true
+	return r, enum, respID, true
 }
 
 func antigravityModelName(b []byte) (enum uint64, name string) {

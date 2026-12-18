@@ -7,13 +7,15 @@ import (
 	"ai-usage/internal/usage"
 )
 
-const AsOf = "2026-12-06"
+const AsOf = "2026-12-17"
 
 var Sources = []string{
 	"https://platform.claude.com/docs/en/about-claude/pricing",
 	"https://developers.openai.com/api/docs/pricing",
 	"https://docs.github.com/en/copilot/reference/copilot-billing/models-and-pricing",
 	"https://docs.subq.ai",
+	"https://ai.google.dev/gemini-api/docs/pricing",
+	"https://docs.x.ai/docs/models",
 }
 
 const CopilotCreditUSD = 0.01
@@ -32,6 +34,14 @@ func openai(in, read, out float64) Price {
 
 func subq(in, read, out float64) Price {
 	return Price{Input: in, CacheRead: read, Output: out}
+}
+
+func gemini(in, read, out float64) Price {
+	return Price{Input: in, CacheWrite: in, CacheWrite1h: in, CacheRead: read, Output: out}
+}
+
+func xai(in, read, out float64) Price {
+	return Price{Input: in, CacheWrite: in, CacheWrite1h: in, CacheRead: read, Output: out}
 }
 
 var Table = map[string]Price{
@@ -67,6 +77,30 @@ var Table = map[string]Price{
 	"subq-savant-latest": subq(0.10, 0.01, 0.50),
 	"subq-snap-1.3":      subq(0.04, 0, 0),
 	"subq-snap-latest":   subq(0.04, 0, 0),
+
+	"gemini-4-carbon":              gemini(4, 0.20, 20),
+	"gemini-4-argon":               gemini(4, 0.20, 20),
+	"gemini-4-argon-trial":         gemini(4, 0.20, 20),
+	"gemini-4-neon":                gemini(3, 0.15, 15),
+	"gemini-pro-orchestrator-neon": gemini(3, 0.15, 15),
+	"gemini-4-hydrogen":            gemini(1.50, 0.075, 7.50),
+	"gemini-3.8-flash":             gemini(0.75, 0.075, 3.75),
+	"gemini-3.1-pro-preview":       gemini(2, 0.20, 12),
+	"gemini-3-pro-preview":         gemini(2, 0.20, 12),
+	"gemini-3-flash-preview":       gemini(0.50, 0.05, 3),
+	"gemini-3.1-flash-lite":        gemini(0.25, 0.025, 1.50),
+	"gemini-2.5-pro":               gemini(1.25, 0.125, 10),
+	"gemini-2.5-flash":             gemini(0.30, 0.03, 2.50),
+	"gemini-2.5-flash-lite":        gemini(0.10, 0.01, 0.40),
+	"mai-code-1.1-flash":           openai(0.20, 0.02, 1.20),
+	"gpt-5":                        openai(1.25, 0.125, 10),
+	"gpt-5-mini":                   openai(0.25, 0.025, 2),
+	"grok-4.7":                     xai(2, 0.50, 6),
+	"grok-4.6":                     xai(2, 0.50, 6),
+	"grok-4.5":                     xai(2, 0.30, 6),
+	"grok-code":                    xai(1, 0.20, 2),
+	"grok-code-fast-1":             xai(1, 0.20, 2),
+	"flint-40b-free":               {},
 }
 
 func Lookup(model string) (Price, bool) {
@@ -83,6 +117,7 @@ func Lookup(model string) (Price, bool) {
 	}
 	if strings.HasPrefix(m, "claude-") {
 		m = strings.ReplaceAll(m, ".", "-")
+		m = strings.TrimSuffix(m, "-thinking")
 	}
 	if i := strings.LastIndexByte(m, '-'); i > 0 && len(m)-i-1 == 8 && isDigits(m[i+1:]) {
 		m = m[:i]
