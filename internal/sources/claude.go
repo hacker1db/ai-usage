@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strings"
 
+	"ai-usage/internal/pricing"
 	"ai-usage/internal/usage"
 )
 
@@ -216,7 +217,7 @@ func ParseClaudeFile(path string) ClaudeFile {
 		cw1h := min(int64(u.CacheCreation.Ephemeral1h), cw)
 		output := int64(u.OutputTokens)
 		out.records = append(out.records, claudeRecord{dedupe, usage.Record{
-			Model: string(msg.Model), Time: e.Timestamp.Time, Session: sid,
+			Model: pricing.LongContext(string(msg.Model), int64(u.InputTokens)+cr+cw), Time: e.Timestamp.Time, Session: sid,
 			Input: int64(u.InputTokens) + cr + cw, Cached: cr, CacheWrite: cw, CacheWrite1h: cw1h,
 			Output: output, Reasoning: min(int64(u.OutputTokensDetails.ThinkingTokens), output),
 		}})
