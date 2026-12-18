@@ -30,6 +30,8 @@ func main() {
 		err = runPlanCost(args)
 	case "m365-sync":
 		err = runM365Sync(args)
+	case "reconcile":
+		err = runReconcile(args)
 	case "version", "-version", "--version":
 		fmt.Println(version)
 	case "help", "-h", "-help", "--help":
@@ -54,6 +56,7 @@ commands:
   cost     retrieve actual Azure or Copilot metered costs as JSON
   plan-cost  total tokens and estimated cost of linked sessions (-session tool|profile|id ...)
   m365-sync  fetch your Microsoft 365 Copilot daily usage from Microsoft Graph (needs Reports.Read.All)
+  reconcile  compare collected usage with what each provider reports for the signed-in account (read-only)
   version  print the version
 
 Run "ai-usage <command> -h" for a command's flags.

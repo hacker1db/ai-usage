@@ -224,40 +224,16 @@ func AzureEndpoints(ctx context.Context, run Run, endpoints []string, month stri
 		return r, &Error{Msg: "no Azure Foundry endpoint found in your Claude or Codex config",
 			Fix: `Set ANTHROPIC_FOUNDRY_RESOURCE in your Foundry Claude profile, or add "subscription" and "resources" to this billing entry in dashboard.json`}
 	}
-	quoted := make([]string, len(endpoints))
-	for i, e := range endpoints {
-		if !endpointRE.MatchString(e) {
-			return r, fmt.Errorf("invalid Foundry endpoint name %q", e)
-		}
-		quoted[i] = "'" + e + "'"
-	}
-	q := "resources | where type =~ 'microsoft.cognitiveservices/accounts' and tolower(tostring(properties.customSubDomainName)) in (" +
-		strings.Join(quoted, ",") + ") | project id, subscriptionId, endpoint=tolower(tostring(properties.customSubDomainName))"
-	b, err := run(ctx, "az", "graph", "query", "-q", q, "--first", "1000", "--query", "data", "--output", "json", "--only-show-errors")
+	rows, missing, err := queryEndpoints(ctx, run, endpoints)
 	if err != nil {
-		return r, explainAz(err, "")
-	}
-	var rows []struct {
-		ID, SubscriptionID, Endpoint string
-	}
-	if err := json.Unmarshal(b, &rows); err != nil {
 		return r, err
 	}
 	bySub := map[string][]string{}
-	found := map[string]bool{}
 	for _, x := range rows {
 		bySub[x.SubscriptionID] = append(bySub[x.SubscriptionID], x.ID)
-		found[x.Endpoint] = true
-	}
-	var missing []string
-	for _, e := range endpoints {
-		if !found[e] {
-			missing = append(missing, e)
-		}
 	}
 	if len(bySub) == 0 {
-		return r, &Error{Msg: "your Azure account can't see the Foundry resource for " + strings.Join(missing, ", ") + " in any subscription",
-			Fix: "Ask the resource's subscription owner for Reader and Cost Management Reader, or sign in to its tenant: az login --tenant <tenant-id>"}
+		return r, invisible(missing)
 	}
 	subs := make([]string, 0, len(bySub))
 	for s := range bySub {
@@ -277,4 +253,59 @@ func AzureEndpoints(ctx context.Context, run Run, endpoints []string, month stri
 		r.Basis += "; partial: your Azure account can't see the Foundry resource for " + strings.Join(missing, ", ") + ", so its cost is not included"
 	}
 	return r, nil
+}
+
+type endpointRow struct {
+	ID, SubscriptionID, Endpoint string
+}
+
+func invisible(missing []string) error {
+	return &Error{Msg: "your Azure account can't see the Foundry resource for " + strings.Join(missing, ", ") + " in any subscription",
+		Fix: "Ask the resource's subscription owner for Reader and Cost Management Reader, or sign in to its tenant: az login --tenant <tenant-id>"}
+}
+
+func queryEndpoints(ctx context.Context, run Run, endpoints []string) ([]endpointRow, []string, error) {
+	quoted := make([]string, len(endpoints))
+	for i, e := range endpoints {
+		if !endpointRE.MatchString(e) {
+			return nil, nil, fmt.Errorf("invalid Foundry endpoint name %q", e)
+		}
+		quoted[i] = "'" + e + "'"
+	}
+	q := "resources | where type =~ 'microsoft.cognitiveservices/accounts' and tolower(tostring(properties.customSubDomainName)) in (" +
+		strings.Join(quoted, ",") + ") | project id, subscriptionId, endpoint=tolower(tostring(properties.customSubDomainName))"
+	b, err := run(ctx, "az", "graph", "query", "-q", q, "--first", "1000", "--query", "data", "--output", "json", "--only-show-errors")
+	if err != nil {
+		return nil, nil, explainAz(err, "")
+	}
+	var rows []endpointRow
+	if err := json.Unmarshal(b, &rows); err != nil {
+		return nil, nil, err
+	}
+	found := map[string]bool{}
+	for _, x := range rows {
+		found[x.Endpoint] = true
+	}
+	var missing []string
+	for _, e := range endpoints {
+		if !found[e] {
+			missing = append(missing, e)
+		}
+	}
+	return rows, missing, nil
+}
+
+func resolveEndpoints(ctx context.Context, run Run, endpoints []string) ([]string, []string, error) {
+	rows, missing, err := queryEndpoints(ctx, run, endpoints)
+	if err != nil {
+		return nil, nil, err
+	}
+	if len(rows) == 0 {
+		return nil, missing, invisible(missing)
+	}
+	ids := make([]string, len(rows))
+	for i, x := range rows {
+		ids[i] = x.ID
+	}
+	return ids, missing, nil
 }
