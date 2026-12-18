@@ -1,0 +1,4 @@
+{"type":"session_meta","payload":{"id":"new","model_provider":"azure","model":"gpt-6-luna"}}
+{"type":"event_msg","timestamp":"2024-01-01T01:00:00Z","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":70,"output_tokens":7}}}}
+{"type":"token_usage_record","timestamp":"2024-01-01T01:00:01Z","payload":{"response_id":"response","model":"gpt-6.2-sol","service_tier":"priority","usage":{"input_tokens":70,"output_tokens":1}}}
+{"type":"token_usage_record","timestamp":"2024-01-01T01:00:02Z","payload":{"response_id":"response","model":"gpt-6.2-sol","service_tier":"priority","usage":{"input_tokens":70,"output_tokens":7,"reasoning_output_tokens":2}}}

@@ -18,6 +18,8 @@ func main() {
 	cmd, args := os.Args[1], os.Args[2:]
 	var err error
 	switch cmd {
+	case "accuracy":
+		err = runAccuracy(args)
 	case "serve":
 		err = runServe(args)
 	case "tui":
@@ -48,6 +50,7 @@ func usageExit(code int) {
 	fmt.Fprint(os.Stderr, `usage: ai-usage <command> [flags]
 
 commands:
+  accuracy  compare local collectors with raw usage and reference prices
   serve    live web dashboard on a loopback address (default http://127.0.0.1:8790); opens the browser, -open=false to skip
   tui      live terminal dashboard; reads a running dashboard, else collects locally
   report   write reports/<today>/{report.md,usage.json,usage.csv}
