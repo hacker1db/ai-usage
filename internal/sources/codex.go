@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strings"
 
+	"ai-usage/internal/pricing"
 	"ai-usage/internal/usage"
 )
 
@@ -227,7 +228,7 @@ func ParseCodexFile(path string) CodexFile {
 			continue
 		}
 		out.records = append(out.records, codexRecord{rid, provider, fallback, usage.Record{
-			Model: recModel, Time: e.Timestamp.Time, Session: out.session,
+			Model: pricing.LongContext(recModel, int64(u.InputTokens)), Time: e.Timestamp.Time, Session: out.session,
 			Input: int64(u.InputTokens), Cached: int64(u.CachedInputTokens), CacheWrite: int64(u.CacheWriteInputTokens),
 			Output: int64(u.OutputTokens), Reasoning: int64(u.ReasoningOutputTokens),
 		}})
