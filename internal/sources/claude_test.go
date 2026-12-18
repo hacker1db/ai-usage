@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"ai-usage/internal/pricing"
 	"ai-usage/internal/usage"
 )
 
@@ -69,5 +70,25 @@ func TestClaudeRepeatedMessageKeepsFirstProfile(t *testing.T) {
 	}
 	if st[0].Requests != 1 || st[1].Requests != 0 {
 		t.Fatalf("status = %+v, want the request counted once, on the first profile", st)
+	}
+}
+
+func TestClaudeHaikuLongPromptsAreTagged(t *testing.T) {
+	root := t.TempDir()
+	ts := time.Now().UTC().Format(time.RFC3339)
+	write(t, filepath.Join(root, "projects", "p", "s1.jsonl"),
+		claudeAssistant(ts, "s1", "m1", "r1", "claude-haiku-5-5",
+			`{"input_tokens":10,"output_tokens":5,"cache_read_input_tokens":90000,"cache_creation_input_tokens":9990}`),
+		claudeAssistant(ts, "s1", "m2", "r2", "claude-haiku-5-5",
+			`{"input_tokens":11,"output_tokens":5,"cache_read_input_tokens":90000,"cache_creation_input_tokens":9990}`),
+	)
+	agg := usage.NewAggregator(time.Now().Add(-time.Hour), usage.Daily)
+	CollectClaude(agg, []ClaudeDir{{root, "personal"}}, nil)
+	by := map[string]int64{}
+	for _, r := range agg.Rows() {
+		by[r.Model] += r.Requests
+	}
+	if by["claude-haiku-5-5"] != 1 || by["claude-haiku-5-5"+pricing.LongSuffix] != 1 {
+		t.Fatalf("models = %v, want one standard and one long-context request", by)
 	}
 }
