@@ -91,10 +91,11 @@ func sourceFlags(fs *flag.FlagSet) func() sources.Options {
 	proxy := fs.String("proxy-log", d.ProxyLog, "foundry-entra-proxy log")
 	gw := fs.String("gateway-log", d.GatewayLog, "ai-gateway log")
 	m365 := fs.String("m365-store", d.M365Store, "Microsoft 365 Copilot store written by m365-sync")
+	rec := fs.String("reconcile-file", d.ReconcileFile, "latest provider reconciliation written by reconcile (empty to skip)")
 	return func() sources.Options {
 		o := sources.Options{CodexHome: *codex, CodexExtra: sources.DefaultCodexExtras(*codex), CopilotDB: *copilot,
 			AntigravityHome: *antigravity, AntigravityExtra: sources.DefaultAntigravityExtras(*antigravity),
-			PiHome: *pi, ProxyLog: *proxy, GatewayLog: *gw, M365Store: *m365}
+			PiHome: *pi, ProxyLog: *proxy, GatewayLog: *gw, M365Store: *m365, ReconcileFile: *rec}
 		if len(claude) > 0 {
 			o.Claude = claude
 		}

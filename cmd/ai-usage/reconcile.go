@@ -65,6 +65,7 @@ func runReconcile(args []string) error {
 		only = allProviders
 	}
 	o := opts()
+	o.ReconcileFile = ""
 	now := time.Now()
 	w := reconcile.LastDays(now, *days)
 	local, _ := reconcile.CollectLocal(o, w)
