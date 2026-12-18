@@ -1108,10 +1108,10 @@ func (d *Dashboard) buildSources(s *snapshot.Snapshot, from time.Time) {
 	src := Sources{}
 	for _, x := range s.Sources {
 		row := StatusRow{Source: x.Source, Path: x.Path, Requests: x.Requests, Label: x.Status, Level: Critical}
-		switch x.Status {
-		case "ok":
+		switch {
+		case x.Status == "ok":
 			row.Level = Good
-		case "not found":
+		case x.Status == "not found", strings.HasPrefix(x.Status, "stale"):
 			row.Level = Warning
 		}
 		src.Status = append(src.Status, row)
