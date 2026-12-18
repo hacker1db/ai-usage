@@ -134,3 +134,59 @@ func TestPBEachRejectsTruncated(t *testing.T) {
 		t.Error("usage without a timestamp accepted")
 	}
 }
+
+func TestCollectAntigravityStepModelFallbackAndCrossHomeDedupe(t *testing.T) {
+	if _, err := os.Stat(SQLitePath); err != nil {
+		t.Skip("sqlite3 not available")
+	}
+	homeA, homeB := t.TempDir(), t.TempDir()
+	now := time.Now().Add(-time.Minute)
+	stamp := pbMsg(agStepCreated, pbInt(1, uint64(now.Unix())), pbInt(2, 0)) //nolint:gosec // test fixture
+
+	stepClaude := cat(stamp, pbInt(agStepModel, 326),
+		pbMsg(agStepUsage, pbInt(agUsageInput, 2000), pbInt(agUsageOutput, 300), pbInt(agUsageCacheRead, 10000)))
+	stepGemini := cat(stamp, pbInt(agStepModel, 1532),
+		pbMsg(agStepUsage, pbInt(agUsageModel, 1532), pbInt(agUsageInput, 500), pbInt(agUsageOutput, 100),
+			pbInt(agUsageCacheRead, 4000), pbStr(agUsageRespID, "resp-dup-1"), pbInt(agUsageThinking, 60)))
+
+	genClaude := pbMsg(agGenInfo, pbInt(agGenInfoModel, 326), pbStr(agGenInfoName, "claude-opus-4-6-thinking"))
+	genGemini := pbMsg(agGenInfo, pbInt(agGenInfoModel, 1532), pbStr(agGenInfoName, "gemini-4-neon"))
+
+	makeDB := func(home, name string, steps, gens [][]byte) {
+		conv := filepath.Join(home, "conversations")
+		if err := os.MkdirAll(conv, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		var sql strings.Builder
+		sql.WriteString("CREATE TABLE steps (idx integer PRIMARY KEY, metadata blob); CREATE TABLE gen_metadata (idx integer PRIMARY KEY, data blob);")
+		for i, s := range steps {
+			sql.WriteString("INSERT INTO steps VALUES (" + string(rune('0'+i)) + ", X'" + hex.EncodeToString(s) + "');")
+		}
+		for i, g := range gens {
+			sql.WriteString("INSERT INTO gen_metadata VALUES (" + string(rune('0'+i)) + ", X'" + hex.EncodeToString(g) + "');")
+		}
+		sqliteExec(t, filepath.Join(conv, name+".db"), sql.String())
+	}
+
+	makeDB(homeA, "conv-shared", [][]byte{stepClaude, stepGemini}, [][]byte{genClaude, genGemini})
+	makeDB(homeB, "conv-shared", [][]byte{stepClaude, stepGemini}, [][]byte{genClaude, genGemini})
+	makeDB(homeB, "conv-other", [][]byte{stepGemini}, [][]byte{genGemini})
+
+	agg := usage.NewAggregator(time.Now().Add(-time.Hour), usage.Daily)
+	sts := CollectAntigravityHomes(agg, []string{homeA, homeB})
+	if len(sts) != 2 || sts[0].Requests != 2 || sts[1].Requests != 0 {
+		t.Fatalf("statuses = %+v, want [2, 0] requests after cross-home dedupe", sts)
+	}
+	byModel := map[string]usage.Row{}
+	for _, r := range agg.Rows() {
+		byModel[r.Model] = r
+	}
+	c := byModel["claude-opus-4-6-thinking"]
+	if c.Requests != 1 || c.Input != 12000 || c.Cached != 10000 || c.Output != 300 {
+		t.Fatalf("claude row = %+v", c)
+	}
+	g := byModel["gemini-4-neon"]
+	if g.Requests != 1 || g.Input != 4500 || g.Cached != 4000 || g.Output != 100 || g.Reasoning != 60 {
+		t.Fatalf("gemini row = %+v", g)
+	}
+}

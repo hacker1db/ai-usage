@@ -124,3 +124,42 @@ func TestCollectPiMultiProvider(t *testing.T) {
 		t.Fatalf("rows=%d sessions=%d, want 2 each", len(agg.Rows()), len(agg.SessionRows(false)))
 	}
 }
+
+func TestCollectPiReasoningDedupeAndTruncatedLine(t *testing.T) {
+	home := t.TempDir()
+	dir := filepath.Join(home, "sessions", "--tmp-work--")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	lines := `{"type":"session","version":3,"id":"sess-reas","timestamp":"2026-12-06T12:00:00.000Z","cwd":"/tmp/work"}
+{"type":"message","id":"a1","timestamp":"2026-12-06T12:00:05.000Z","message":{"role":"assistant","provider":"subq","model":"subq-savant-1.4","stopReason":"toolUse","usage":{"input":4752,"output":1540,"cacheRead":39680,"cacheWrite":0,"reasoning":1031,"totalTokens":45972}}}
+{"type":"message","id":"a1","timestamp":"2026-12-06T12:00:05.000Z","message":{"role":"assistant","provider":"subq","model":"subq-savant-1.4","stopReason":"toolUse","usage":{"input":4752,"output":1540,"cacheRead":39680,"cacheWrite":0,"reasoning":1031,"totalTokens":45972}}}
+{"type":"message","id":"a2","timestamp":"2026-12-06T12:00:10.000Z","message":{"role":"assistant","provider":"subq","model":"subq-savant-1.4","stopReason":"aborted","usage":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"reasoning":0,"totalTokens":0}}}
+{"type":"message","id":"a3","truncated":`
+	if err := os.WriteFile(filepath.Join(dir, "2026-12-06T12-00-00-000Z_sess-reas.jsonl"), []byte(lines), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	agg := usage.NewAggregator(time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC), usage.Daily)
+	st := CollectPi(agg, home, nil)
+	if st.Status != "ok" || st.Requests != 1 || len(st.Errors) != 0 {
+		t.Fatalf("status = %+v, want ok with 1 request and 0 errors", st)
+	}
+	rows := agg.Rows()
+	if len(rows) != 1 {
+		t.Fatalf("rows = %+v", rows)
+	}
+	r := rows[0]
+	if r.Input != 44432 || r.Cached != 39680 || r.Output != 1540 || r.Reasoning != 1031 || r.Total != 45972 {
+		t.Fatalf("metrics = %+v, want reasoning=1031", r.Metrics)
+	}
+}
+
+func TestPiHomesIncludesExtrasOnce(t *testing.T) {
+	dir := t.TempDir()
+	a, b := filepath.Join(dir, "a"), filepath.Join(dir, "b")
+	o := Options{PiHome: a, PiExtra: []string{b, a, ""}}
+	if got := o.PiHomes(); len(got) != 2 || got[0] != a || got[1] != b {
+		t.Fatalf("PiHomes = %v", got)
+	}
+}

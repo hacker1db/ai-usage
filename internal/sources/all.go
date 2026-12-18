@@ -18,6 +18,7 @@ type Options struct {
 	AntigravityHome  string
 	AntigravityExtra []string
 	PiHome           string
+	PiExtra          []string
 	ProxyLog         string
 	GatewayLog       string
 	M365Store        string // written by `ai-usage m365-sync`
@@ -39,6 +40,7 @@ func DefaultOptions() Options {
 		AntigravityHome:  "~/.gemini/antigravity-cli",
 		AntigravityExtra: DefaultAntigravityExtras("~/.gemini/antigravity-cli"),
 		PiHome:           piHome,
+		PiExtra:          DefaultPiExtras(piHome),
 		ProxyLog:         "~/Library/Logs/foundry-entra-proxy/proxy.log",
 		GatewayLog:       "~/Library/Logs/ai-gateway/gateway.log",
 		M365Store:        usage.Tilde(paths.M365Store()),
@@ -83,6 +85,30 @@ func (o Options) AntigravityHomes() []string {
 		return dedupeHomes(o.AntigravityExtra)
 	}
 	return dedupeHomes(append([]string{o.AntigravityHome}, o.AntigravityExtra...))
+}
+
+func DefaultPiExtras(primary string) []string {
+	var out []string
+	for _, pat := range []string{
+		filepath.Join(usage.Home, ".t3", "userdata", "providers", "pi", "*", "agent"),
+		filepath.Join(usage.Home, ".t3", "userdata", "providers", "pi", "*"),
+	} {
+		m, _ := filepath.Glob(pat)
+		for _, p := range m {
+			if isDir(filepath.Join(p, "sessions")) {
+				out = append(out, usage.Tilde(p))
+			}
+		}
+	}
+	sort.Strings(out)
+	return dedupeHomes(append([]string{primary}, out...))[1:]
+}
+
+func (o Options) PiHomes() []string {
+	if o.PiHome == "" {
+		return dedupeHomes(o.PiExtra)
+	}
+	return dedupeHomes(append([]string{o.PiHome}, o.PiExtra...))
 }
 
 func dedupeHomes(paths []string) []string {
@@ -133,11 +159,9 @@ func CollectAll(agg *usage.Aggregator, o Options, c *Caches) ([]Status, Stats) {
 		status = append(status, CollectCodex(agg, home, c.Codex))
 	}
 	status = append(status, CollectCopilot(agg, o.CopilotDB))
-	for _, home := range o.AntigravityHomes() {
-		status = append(status, CollectAntigravity(agg, home))
-	}
-	if o.PiHome != "" {
-		status = append(status, CollectPi(agg, o.PiHome, c.Pi))
+	status = append(status, CollectAntigravityHomes(agg, o.AntigravityHomes())...)
+	for _, home := range o.PiHomes() {
+		status = append(status, CollectPi(agg, home, c.Pi))
 	}
 	status = append(status, CollectProxy(agg, o.ProxyLog))
 	status = append(status, CollectGateway(agg, o.GatewayLog))
