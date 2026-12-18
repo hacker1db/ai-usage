@@ -259,6 +259,12 @@ Each run prints local and provider figures, the difference, and a status (`match
 `~/.local/share/ai-usage/reconcile/<date>.json` and `latest.json`; a rerun on the same day
 replaces that day's file. `-rows` prints JSON lines in the accuracy-harness row shape.
 
+The dashboard, TUI and report read `latest.json`: the Sources section gets one
+`provider check · <provider>` row per provider (match, drift, or the sign-in to fix), and
+provider-reported tokens that no local log recorded (per UTC day and model, today Gemini API only)
+are added under the `provider-gap` tool so totals match the provider. Rerun `reconcile` after a
+local log starts covering that usage; a snapshot older than seven days is flagged.
+
 ## Provider billing costs
 
 `ai-usage cost` retrieves provider-reported billing usage as JSON, independently of
