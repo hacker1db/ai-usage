@@ -19,6 +19,7 @@ type Options struct {
 	AntigravityExtra []string
 	PiHome           string
 	PiExtra          []string
+	OpenCodeHome     string
 	ProxyLog         string
 	GatewayLog       string
 	M365Store        string // written by `ai-usage m365-sync`
@@ -33,6 +34,10 @@ func DefaultOptions() Options {
 	if piHome == "" {
 		piHome = "~/.pi/agent"
 	}
+	openCodeHome := "~/.local/share/opencode"
+	if xdg := os.Getenv("XDG_DATA_HOME"); xdg != "" {
+		openCodeHome = filepath.Join(xdg, "opencode")
+	}
 	return Options{
 		CodexHome:        codex,
 		CodexExtra:       DefaultCodexExtras(codex),
@@ -41,6 +46,7 @@ func DefaultOptions() Options {
 		AntigravityExtra: DefaultAntigravityExtras("~/.gemini/antigravity-cli"),
 		PiHome:           piHome,
 		PiExtra:          DefaultPiExtras(piHome),
+		OpenCodeHome:     openCodeHome,
 		ProxyLog:         "~/Library/Logs/foundry-entra-proxy/proxy.log",
 		GatewayLog:       "~/Library/Logs/ai-gateway/gateway.log",
 		M365Store:        usage.Tilde(paths.M365Store()),
@@ -162,6 +168,9 @@ func CollectAll(agg *usage.Aggregator, o Options, c *Caches) ([]Status, Stats) {
 	status = append(status, CollectAntigravityHomes(agg, o.AntigravityHomes())...)
 	for _, home := range o.PiHomes() {
 		status = append(status, CollectPi(agg, home, c.Pi))
+	}
+	if o.OpenCodeHome != "" {
+		status = append(status, CollectOpenCode(agg, o.OpenCodeHome))
 	}
 	status = append(status, CollectProxy(agg, o.ProxyLog))
 	status = append(status, CollectGateway(agg, o.GatewayLog))
