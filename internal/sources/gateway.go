@@ -2,6 +2,7 @@ package sources
 
 import (
 	"encoding/json"
+	"strings"
 
 	"ai-usage/internal/proxylog"
 	"ai-usage/internal/usage"
@@ -15,11 +16,11 @@ func CollectGateway(agg *usage.Aggregator, logPath string) Status {
 		return st
 	}
 	err := usage.EachJSONLine(logPath, func(line []byte) {
-		var r proxylog.Request
-		if json.Unmarshal(line, &r) != nil || r.Msg != proxylog.Message || r.Provider == "" {
+		var r gatewayRequest
+		if json.Unmarshal(line, &r) != nil || r.Msg != proxylog.Message || r.Provider == "" || !billable(r.Request) {
 			return
 		}
-		if r.Status < 200 || r.Status > 299 {
+		if selfLogging(r.Agent) {
 			return
 		}
 		model := r.UpstreamModel
@@ -40,4 +41,21 @@ func CollectGateway(agg *usage.Aggregator, logPath string) Status {
 	}
 	st.Status = "ok"
 	return st
+}
+
+type gatewayRequest struct {
+	proxylog.Request
+	Agent string `json:"agent"`
+}
+
+var selfLoggingAgents = []string{"claude-cli", "claude-code", "codex"}
+
+func selfLogging(agent string) bool {
+	agent = strings.ToLower(agent)
+	for _, p := range selfLoggingAgents {
+		if strings.HasPrefix(agent, p) {
+			return true
+		}
+	}
+	return false
 }

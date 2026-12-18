@@ -10,6 +10,23 @@ import (
 
 const M365Profile = "work-m365"
 
+const M365StaleAfter = 3 * 24 * time.Hour
+
+func m365Freshness(s m365.Store, now time.Time) string {
+	last := s.LastSync()
+	when := "never"
+	if !last.IsZero() {
+		when = last.Local().Format("2006-01-02")
+	}
+	switch {
+	case s.LastError != "":
+		return "stale: last m365-sync failed (" + s.LastError + "); data synced " + when + "; fix the sign-in and run ai-usage m365-sync"
+	case last.IsZero() || now.Sub(last) > M365StaleAfter:
+		return "stale: last synced " + when + "; run ai-usage m365-sync"
+	}
+	return "ok"
+}
+
 func CollectM365(agg *usage.Aggregator, storePath string) Status {
 	storePath = usage.ExpandHome(storePath)
 	st := Status{Source: usage.ToolM365, Path: usage.Tilde(storePath)}
@@ -50,6 +67,6 @@ func CollectM365(agg *usage.Aggregator, storePath string) Status {
 		}
 		agg.Note(usage.SessionKey{Tool: usage.ToolM365, Profile: M365Profile, ID: sid}, m)
 	}
-	st.Status = "ok"
+	st.Status = m365Freshness(s, time.Now())
 	return st
 }
