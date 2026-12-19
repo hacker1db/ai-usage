@@ -273,5 +273,8 @@ func AzureEndpoints(ctx context.Context, run Run, endpoints []string, month stri
 		r.Retrieved = part.Retrieved
 	}
 	r.Account = strings.Join(subs, ",")
+	if len(missing) > 0 {
+		r.Basis += "; partial: your Azure account can't see the Foundry resource for " + strings.Join(missing, ", ") + ", so its cost is not included"
+	}
 	return r, nil
 }

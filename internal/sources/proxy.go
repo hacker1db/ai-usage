@@ -16,7 +16,7 @@ func CollectProxy(agg *usage.Aggregator, logPath string) Status {
 	}
 	err := usage.EachJSONLine(logPath, func(line []byte) {
 		var r proxylog.Request
-		if json.Unmarshal(line, &r) != nil || r.Msg != proxylog.Message {
+		if json.Unmarshal(line, &r) != nil || r.Msg != proxylog.Message || !billable(r) {
 			return
 		}
 		client := r.Client
@@ -36,4 +36,11 @@ func CollectProxy(agg *usage.Aggregator, logPath string) Status {
 	}
 	st.Status = "ok"
 	return st
+}
+
+func billable(r proxylog.Request) bool {
+	if r.Status >= 200 && r.Status <= 299 {
+		return true
+	}
+	return r.InputTokens > 0 || r.OutputTokens > 0
 }
