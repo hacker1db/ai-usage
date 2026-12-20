@@ -241,6 +241,31 @@ patterns, and keeping usage data out of git.
 - Copilot in VS Code keeps no local token usage. Codex `history.jsonl` holds prompt text only and
   is not read.
 
+### Provider reconciliation
+
+`ai-usage reconcile` compares what ai-usage collected with what each provider reports for the
+signed-in account, over the last 30 complete UTC days (`-days`). It only reads, through sign-ins
+that already exist (`gh`, `az`, `gcloud`), and never reads credential files.
+
+| Provider | Provider figure |
+| --- | --- |
+| GitHub Copilot | `gh api` enhanced billing usage: gross USD and AI credits |
+| Azure Foundry | Cost Management cost, Azure Monitor `InputTokens` and `OutputTokens` |
+| Gemini API | Cloud Monitoring token metrics in projects with the Gemini API enabled |
+| Microsoft 365 Copilot | Graph usage report actions, against the `m365-sync` store |
+| Claude plans, ChatGPT Codex, Antigravity, SubQ | none reachable; local tokens only |
+
+Each run prints local and provider figures, the difference, and a status (`match`, `drift`,
+`blocked` with the sign-in to fix, or `unreachable`). It stores the snapshot in
+`~/.local/share/ai-usage/reconcile/<date>.json` and `latest.json`; a rerun on the same day
+replaces that day's file. `-rows` prints JSON lines in the accuracy-harness row shape.
+
+The dashboard, TUI and report read `latest.json`: the Sources section gets one
+`provider check · <provider>` row per provider (match, drift, or the sign-in to fix), and
+provider-reported tokens that no local log recorded (per UTC day and model, today Gemini API only)
+are added under the `provider-gap` tool so totals match the provider. Rerun `reconcile` after a
+local log starts covering that usage; a snapshot older than seven days is flagged.
+
 ## Provider billing costs
 
 `ai-usage cost` retrieves provider-reported billing usage as JSON, independently of

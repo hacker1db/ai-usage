@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"time"
 
 	"ai-usage/internal/paths"
 	"ai-usage/internal/usage"
@@ -21,6 +22,7 @@ type Options struct {
 	ProxyLog         string
 	GatewayLog       string
 	M365Store        string // written by `ai-usage m365-sync`
+	ReconcileFile    string
 }
 
 func DefaultOptions() Options {
@@ -42,6 +44,7 @@ func DefaultOptions() Options {
 		ProxyLog:         "~/Library/Logs/foundry-entra-proxy/proxy.log",
 		GatewayLog:       "~/Library/Logs/ai-gateway/gateway.log",
 		M365Store:        usage.Tilde(paths.M365Store()),
+		ReconcileFile:    usage.Tilde(filepath.Join(paths.DataDir(), "reconcile", "latest.json")),
 	}
 }
 
@@ -143,6 +146,9 @@ func CollectAll(agg *usage.Aggregator, o Options, c *Caches) ([]Status, Stats) {
 	status = append(status, CollectGateway(agg, o.GatewayLog))
 	if o.M365Store != "" {
 		status = append(status, CollectM365(agg, o.M365Store))
+	}
+	if o.ReconcileFile != "" {
+		status = append(status, CollectReconcile(agg, o.ReconcileFile, time.Now())...)
 	}
 	c.Claude.Prune()
 	c.Codex.Prune()

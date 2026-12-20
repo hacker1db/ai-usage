@@ -30,6 +30,8 @@ func main() {
 		err = runPlanCost(args)
 	case "m365-sync":
 		err = runM365Sync(args)
+	case "reconcile":
+		err = runReconcile(args)
 	case "version", "-version", "--version":
 		fmt.Println(version)
 	case "help", "-h", "-help", "--help":
@@ -54,6 +56,7 @@ commands:
   cost     retrieve actual Azure or Copilot metered costs as JSON
   plan-cost  total tokens and estimated cost of linked sessions (-session tool|profile|id ...)
   m365-sync  fetch your Microsoft 365 Copilot daily usage from Microsoft Graph (needs Reports.Read.All)
+  reconcile  compare collected usage with what each provider reports for the signed-in account (read-only)
   version  print the version
 
 Run "ai-usage <command> -h" for a command's flags.
@@ -88,10 +91,11 @@ func sourceFlags(fs *flag.FlagSet) func() sources.Options {
 	proxy := fs.String("proxy-log", d.ProxyLog, "foundry-entra-proxy log")
 	gw := fs.String("gateway-log", d.GatewayLog, "ai-gateway log")
 	m365 := fs.String("m365-store", d.M365Store, "Microsoft 365 Copilot store written by m365-sync")
+	rec := fs.String("reconcile-file", d.ReconcileFile, "latest provider reconciliation written by reconcile (empty to skip)")
 	return func() sources.Options {
 		o := sources.Options{CodexHome: *codex, CodexExtra: sources.DefaultCodexExtras(*codex), CopilotDB: *copilot,
 			AntigravityHome: *antigravity, AntigravityExtra: sources.DefaultAntigravityExtras(*antigravity),
-			PiHome: *pi, ProxyLog: *proxy, GatewayLog: *gw, M365Store: *m365}
+			PiHome: *pi, ProxyLog: *proxy, GatewayLog: *gw, M365Store: *m365, ReconcileFile: *rec}
 		if len(claude) > 0 {
 			o.Claude = claude
 		}
