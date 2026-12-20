@@ -57,6 +57,7 @@
   <div class="seg" role="group" aria-label="Range">{{range .Ranges}}<a href="{{$f.Link "range" .ID}}" {{if eq .ID $f.Range}}aria-current="true"{{end}}>{{.Label}}</a>{{end}}</div>
 </div>
 
+{{template "machinebar" $d}}
 {{template "profilebar" $d}}
 
 <div id="notice" class="notice" hidden></div>
@@ -222,6 +223,17 @@
   {{if .ProfileHint}}<p class="pbar-hint">{{.ProfileHint}}</p>{{end}}
 </nav>
 {{end}}
+
+{{define "machinebar"}}{{$f := .Filters}}{{if or .Machines .MachineNotes}}
+<nav class="profile-bar" aria-label="Machine filter">
+  <span class="pbar-label">Machines</span>
+  <div class="pchips">
+    {{range .Machines}}<a class="pchip{{if .ID}} set{{else}} all{{end}}" href="{{$f.Link "machine" .ID}}"{{if eq .ID $f.Machine}} aria-current="true"{{end}}>
+      <span class="plabel">{{.Label}}</span><span class="pval">{{compact .Value}}</span></a>{{end}}
+  </div>
+  {{range .MachineNotes}}<p class="pbar-hint status warning"><span aria-hidden="true">!</span>{{.}}</p>{{end}}
+</nav>
+{{end}}{{end}}
 
 {{define "pchip"}}{{$o := .O}}<a class="pchip{{if $o.Set}} set{{else if $o.ID}} one c{{$o.Slot}}{{else}} all{{end}}" href="{{.F.Link "profile" $o.ID}}"{{if eq $o.ID .F.Profile}} aria-current="true"{{end}}{{if $o.Set}} title="{{join $o.Label (memberLabels $o.Members)}}"{{end}}>
   <span class="dots" aria-hidden="true">{{range $o.Members}}<span class="dot s{{.Slot}}"></span>{{end}}</span>

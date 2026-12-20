@@ -162,7 +162,7 @@ func (d *Dashboard) buildCosts(s *snapshot.Snapshot, now time.Time) {
 func copilotCredits(s *snapshot.Snapshot) map[string]float64 {
 	out := map[string]float64{}
 	for _, r := range s.Rows {
-		if r.Tool == usage.ToolCopilot {
+		if r.Tool == usage.ToolCopilot && (r.Machine == "" || r.Machine == s.Meta.Machine) {
 			out[r.T.UTC().Format("2006-01")] += r.CopilotAIU
 		}
 	}

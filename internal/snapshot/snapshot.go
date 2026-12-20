@@ -14,6 +14,7 @@ import (
 
 	"ai-usage/internal/billing"
 	"ai-usage/internal/budget"
+	"ai-usage/internal/fleet"
 	"ai-usage/internal/history"
 	"ai-usage/internal/ownership"
 	"ai-usage/internal/report"
@@ -41,6 +42,8 @@ type Meta struct {
 	HistoryWarning  string    `json:"history_warning"`
 	WorkReportDir   string    `json:"work_report_dir"`
 	BillingWarning  string    `json:"billing_warning,omitempty"`
+	Machine         string    `json:"machine"`
+	MachineWarning  string    `json:"machine_warning,omitempty"`
 	Ownership       Ownership `json:"ownership"`
 }
 
@@ -77,6 +80,7 @@ type Options struct {
 	ProjectsPath  string
 	Logger        *slog.Logger
 	BillingRun    billing.Run
+	FleetRun      fleet.Run
 
 	BillingCache string
 }
@@ -97,6 +101,8 @@ type Collector struct {
 	owner *ownership.Classifier
 	types *ownership.Types
 	costs *costs
+	fleet *fleet.Pool
+	local string
 }
 
 func New(o Options) *Collector {
@@ -118,6 +124,8 @@ func New(o Options) *Collector {
 				return billing.AutoAccounts(endpoints, sources.CopilotUsed(o.Sources), billing.OnPath)
 			})}
 	c.costs.cache = o.BillingCache
+	c.fleet = fleet.NewPool(o.FleetRun, o.ConfigPath, o.Days)
+	c.local = fleet.LocalName()
 	return c
 }
 
@@ -125,6 +133,7 @@ func (c *Collector) Run(ctx context.Context) {
 	t := time.NewTicker(c.opts.Interval)
 	defer t.Stop()
 	go c.costs.loop(ctx, c.Wake)
+	go c.fleet.Loop(ctx, c.Wake)
 	for {
 		c.Refresh()
 		select {
@@ -144,6 +153,8 @@ func (c *Collector) Wake() {
 }
 
 func (c *Collector) Ready() <-chan struct{} { return c.ready }
+
+func (c *Collector) SyncMachines(ctx context.Context) { c.fleet.Sync(ctx) }
 
 func (c *Collector) Refresh() {
 	defer c.once.Do(func() { close(c.ready) })
@@ -225,6 +236,16 @@ func (c *Collector) build(now time.Time) (*Snapshot, error) {
 	c.mu.Lock()
 	c.owner = cls
 	c.mu.Unlock()
+	all := c.history.Since(firstHour)
+	for i := range all {
+		all[i].Machine = c.local
+	}
+	remote, machineStatus, machineWarn := c.fleet.Current()
+	for _, r := range remote {
+		if !r.T.Before(cutoff) {
+			all = append(all, r)
+		}
+	}
 	return &Snapshot{
 		Meta: Meta{
 			Generated: now, Since: cutoff, TZ: now.Format("MST"), Days: o.Days, Interval: int(o.Interval / time.Second),
@@ -232,14 +253,14 @@ func (c *Collector) build(now time.Time) (*Snapshot, error) {
 			ConfigError: budgetWarn, CacheHits: stats.Hits, CacheMisses: stats.Misses,
 			History: tildeOr(o.HistoryPath), HistoryRows: histRows, HistoryOnlyRows: kept, HistorySince: histSince,
 			HistoryWarning: c.history.Warning, WorkReportDir: tildeOr(o.WorkReportDir),
-			BillingWarning: costWarn,
+			BillingWarning: costWarn, Machine: c.local, MachineWarning: machineWarn,
 			Ownership: Ownership{Source: cls.Source, Auto: cls.Auto, Labels: cls.Labels, Default: cls.Default,
 				Warning: cls.Warning, Profiles: cls.Profiles},
 		},
-		Sources:    status,
+		Sources:    append(status, machineStatus...),
 		Budgets:    budgets,
 		Columns:    history.Columns,
-		Rows:       c.history.Since(firstHour),
+		Rows:       all,
 		Sessions:   sessions,
 		WorkReport: workreport.Load(o.WorkReportDir),
 		Costs:      costs,
@@ -258,7 +279,7 @@ func Decode(body []byte) (*Snapshot, error) {
 	if err := json.Unmarshal(body, &s); err != nil {
 		return nil, err
 	}
-	if len(s.Columns) != len(history.Columns) {
+	if !history.KnownLayout(s.Columns) {
 		return nil, fmt.Errorf("snapshot columns %v, want %v", s.Columns, history.Columns)
 	}
 	return &s, nil
