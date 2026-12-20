@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strings"
 
+	"ai-usage/internal/pricing"
 	"ai-usage/internal/usage"
 )
 
@@ -48,6 +49,9 @@ type claudeUsage struct {
 	CacheCreation            struct {
 		Ephemeral1h usage.Int `json:"ephemeral_1h_input_tokens"`
 	} `json:"cache_creation"`
+	OutputTokensDetails struct {
+		ThinkingTokens usage.Int `json:"thinking_tokens"`
+	} `json:"output_tokens_details"`
 }
 
 type claudeMessage struct {
@@ -211,10 +215,11 @@ func ParseClaudeFile(path string) ClaudeFile {
 		}
 		cr, cw := int64(u.CacheReadInputTokens), int64(u.CacheCreationInputTokens)
 		cw1h := min(int64(u.CacheCreation.Ephemeral1h), cw)
+		output := int64(u.OutputTokens)
 		out.records = append(out.records, claudeRecord{dedupe, usage.Record{
-			Model: string(msg.Model), Time: e.Timestamp.Time, Session: sid,
+			Model: pricing.LongContext(string(msg.Model), int64(u.InputTokens)+cr+cw), Time: e.Timestamp.Time, Session: sid,
 			Input: int64(u.InputTokens) + cr + cw, Cached: cr, CacheWrite: cw, CacheWrite1h: cw1h,
-			Output: int64(u.OutputTokens),
+			Output: output, Reasoning: min(int64(u.OutputTokensDetails.ThinkingTokens), output),
 		}})
 	})
 	if readErr != nil {
@@ -223,13 +228,46 @@ func ParseClaudeFile(path string) ClaudeFile {
 	return out
 }
 
+type claudePending struct {
+	dir int
+	rec usage.Record
+}
+
+type claudeDedupe struct {
+	pending []claudePending
+	index   map[string]int
+}
+
+func (d *claudeDedupe) add(dir int, r claudeRecord) {
+	if r.dedupe == "" {
+		d.pending = append(d.pending, claudePending{dir, r.rec})
+		return
+	}
+	i, dup := d.index[r.dedupe]
+	if !dup {
+		d.index[r.dedupe] = len(d.pending)
+		d.pending = append(d.pending, claudePending{dir, r.rec})
+		return
+	}
+	kept := &d.pending[i].rec
+	if r.rec.Output > kept.Output {
+		r.rec.Session, r.rec.Time = kept.Session, kept.Time
+		*kept = r.rec
+	}
+}
+
 func CollectClaude(agg *usage.Aggregator, dirs []ClaudeDir, cache *FileCache[ClaudeFile]) []Status {
 	if cache == nil {
 		cache = NewFileCache[ClaudeFile]()
 	}
-	seen := map[string]struct{}{}
-	var status []Status
-	for _, d := range dirs {
+	type scanned struct {
+		status Status
+		label  string
+		files  []parsedFile[ClaudeFile]
+	}
+	scans := make([]scanned, 0, len(dirs))
+	dedupe := claudeDedupe{index: map[string]int{}}
+	for i, d := range dirs {
 		root := usage.ExpandHome(d.Path)
 		if resolved, err := filepath.EvalSymlinks(root); err == nil {
 			root = resolved
@@ -237,10 +275,9 @@ func CollectClaude(agg *usage.Aggregator, dirs []ClaudeDir, cache *FileCache[Cla
 		name := usage.ToolClaude + ":" + d.Label
 		projects := filepath.Join(root, "projects")
 		if st := statSource(projects, true); st != "" {
-			status = append(status, Status{name, usage.Tilde(root), st, 0, nil})
+			scans = append(scans, scanned{status: Status{name, usage.Tilde(root), st, 0, nil}, label: d.Label})
 			continue
 		}
-		count := 0
 		paths, errs := jsonlFiles(projects)
 		parsed, statErrs := parseAll(cache, paths, agg.Cutoff, ParseClaudeFile)
 		errs = append(errs, statErrs...)
@@ -249,24 +286,27 @@ func CollectClaude(agg *usage.Aggregator, dirs []ClaudeDir, cache *FileCache[Cla
 				errs = append(errs, f.val.err)
 			}
 			for _, r := range f.val.records {
-				if r.dedupe != "" {
-					if _, dup := seen[r.dedupe]; dup {
-						continue
-					}
-					seen[r.dedupe] = struct{}{}
-				}
-				if agg.Add(usage.ToolClaude, d.Label, r.rec) {
-					count++
-				}
+				dedupe.add(i, r)
 			}
+		}
+		scans = append(scans, scanned{Status{name, usage.Tilde(root), "ok", 0, capErrors(errs)}, d.Label, parsed})
+	}
+	for _, p := range dedupe.pending {
+		if agg.Add(usage.ToolClaude, scans[p.dir].label, p.rec) {
+			scans[p.dir].status.Requests++
+		}
+	}
+	status := make([]Status, 0, len(scans))
+	for _, s := range scans {
+		for _, f := range s.files {
 			for sid, m := range f.val.meta {
-				k := usage.SessionKey{Tool: usage.ToolClaude, Profile: d.Label, ID: sid}
+				k := usage.SessionKey{Tool: usage.ToolClaude, Profile: s.label, ID: sid}
 				if agg.HasSession(k) {
 					agg.Note(k, *m)
 				}
 			}
 		}
-		status = append(status, Status{name, usage.Tilde(root), "ok", count, capErrors(errs)})
+		status = append(status, s.status)
 	}
 	return status
 }

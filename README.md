@@ -215,7 +215,8 @@ Prices come from `~/.config/ai-usage/pricing.json` (`-pricing` overrides), in US
 tokens. Copy `pricing.example.json` and fill in the rates from each provider's price page. Every
 model needs all four rates (`input`, `cached_input`, `cache_write`, `output`); a key ending in `*`
 matches by prefix, and an exact key or the longer prefix wins. `input` is charged only on input that
-was neither a cache read nor a cache write.
+was neither a cache read nor a cache write. A model shown with `[long]` (see Usage at API prices)
+uses the exact `[long]` key when the file has one, else the base model's rates.
 
 The result is an **estimate** from local logs and your price table, not a bill. It is marked
 `"complete": false` whenever a session is missing (logs pruned or linked wrong), a model has no
@@ -329,7 +330,9 @@ every Foundry account in that subscription.
 Below the billing cards, **Usage at API prices** prices every profile's logged tokens at the
 providers' public pay-as-you-go rates (`internal/pricing`, with the date and source pages): fresh
 input, cache reads, 5-minute and 1-hour cache writes, and output are priced separately. Copilot
-rows use their logged AI credits. It follows the tab and profile filters and shows, per profile,
+rows use their logged AI credits. Requests over a model's long-context threshold (Claude Haiku 5.5
+prompts over 100,000 tokens; OpenAI requests over 272,000 input tokens) are priced at the long-context
+rates and shown as the model name with `[long]`. It follows the tab and profile filters and shows, per profile,
 the selected range, month to date, a projection, and the previous month; the Models table and the
 hero show the same estimate. Personal subscriptions (Claude Pro/Max, ChatGPT) are flat-rate, so
 there it's the value of the usage, not money spent. Models without a public price are listed and

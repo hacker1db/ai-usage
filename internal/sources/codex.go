@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strings"
 
+	"ai-usage/internal/pricing"
 	"ai-usage/internal/usage"
 )
 
@@ -49,7 +50,11 @@ type codexPayload struct {
 	Arguments       usage.Str       `json:"arguments"`
 	ResponseID      usage.Str       `json:"response_id"`
 	Usage           *codexUsage     `json:"usage"`
-	Git             *struct {
+	TokenUsage      *codexUsage     `json:"token_usage"`
+	Guardian        *struct {
+		Model usage.Str `json:"model"`
+	} `json:"guardian"`
+	Git *struct {
 		RepositoryURL usage.Str `json:"repository_url"`
 		Branch        usage.Str `json:"branch"`
 	} `json:"git"`
@@ -68,6 +73,7 @@ type codexPayload struct {
 type codexRecord struct {
 	responseID string
 	provider   string
+	fallback   bool
 	rec        usage.Record
 }
 
@@ -189,13 +195,19 @@ func ParseCodexFile(path string) CodexFile {
 		}
 
 		var u *codexUsage
-		rid := ""
+		rid, recModel, fallback := "", model, false
 		switch {
 		case e.Type == "token_usage_record":
 			rid = string(p.ResponseID)
+			recModel = or(string(p.Model), model)
 			u = p.Usage
 			if u == nil {
 				u = &codexUsage{}
+			}
+		case hasRecords && p.Type == "raw_response_completed" && p.ResponseID != "" && p.TokenUsage != nil:
+			rid, fallback, u = string(p.ResponseID), true, p.TokenUsage
+			if p.Guardian != nil {
+				recModel = or(string(p.Guardian.Model), model)
 			}
 		case !hasRecords && p.Type == "token_count":
 			if p.Info == nil || p.Info.TotalTokenUsage == nil || *p.Info.TotalTokenUsage == (codexUsage{}) {
@@ -215,8 +227,8 @@ func ParseCodexFile(path string) CodexFile {
 		if u == nil {
 			continue
 		}
-		out.records = append(out.records, codexRecord{rid, provider, usage.Record{
-			Model: model, Time: e.Timestamp.Time, Session: out.session,
+		out.records = append(out.records, codexRecord{rid, provider, fallback, usage.Record{
+			Model: pricing.LongContext(recModel, int64(u.InputTokens)), Time: e.Timestamp.Time, Session: out.session,
 			Input: int64(u.InputTokens), Cached: int64(u.CachedInputTokens), CacheWrite: int64(u.CacheWriteInputTokens),
 			Output: int64(u.OutputTokens), Reasoning: int64(u.ReasoningOutputTokens),
 		}})
@@ -265,6 +277,14 @@ func CollectCodex(agg *usage.Aggregator, root string, cache *FileCache[CodexFile
 	count, seen := 0, map[string]struct{}{}
 	parsed, statErrs := parseAll(cache, files, agg.Cutoff, ParseCodexFile)
 	errs = append(errs, statErrs...)
+	recorded := map[string]struct{}{}
+	for _, f := range parsed {
+		for _, r := range f.val.records {
+			if !r.fallback && r.responseID != "" {
+				recorded[r.responseID] = struct{}{}
+			}
+		}
+	}
 	for _, f := range parsed {
 		if f.val.err != "" {
 			errs = append(errs, f.val.err)
@@ -273,6 +293,11 @@ func CollectCodex(agg *usage.Aggregator, root string, cache *FileCache[CodexFile
 		profiles := map[ps]struct{}{}
 		var order []ps
 		for _, r := range f.val.records {
+			if r.fallback {
+				if _, ok := recorded[r.responseID]; ok {
+					continue
+				}
+			}
 			if r.responseID != "" {
 				if _, dup := seen[r.responseID]; dup {
 					continue
