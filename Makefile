@@ -1,7 +1,7 @@
 VERSION := $(shell git describe --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -X main.version=$(VERSION)
 
-.PHONY: build test test-integration coverage check lint typecheck-js run tui report install-proxy
+.PHONY: accuracy build test test-integration coverage check lint typecheck-js run tui report install-proxy
 
 GOLANGCI_CONFIG := .github/linters/.golangci.yml
 TYPESCRIPT_VERSION := 7.0.2
@@ -54,6 +54,9 @@ run: build
 
 tui: build
 	./bin/ai-usage tui
+
+accuracy:
+	go run ./cmd/ai-usage accuracy -print
 
 report: build
 	./bin/ai-usage report -print
