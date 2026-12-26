@@ -47,6 +47,7 @@ type Server struct {
 	tmpl          *template.Template
 	log           *slog.Logger
 	mux           *http.ServeMux
+	handler       http.Handler
 	tokenCSS      string
 }
 
@@ -69,6 +70,7 @@ func New(c *snapshot.Collector, port int, workReportDir string, log *slog.Logger
 	s.mux.HandleFunc("GET /report", s.report)
 	s.mux.HandleFunc("GET /session", s.session)
 	s.mux.HandleFunc("GET /{$}", s.page)
+	s.handler = compressed(s.mux)
 	return s, nil
 }
 
@@ -85,7 +87,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusMisdirectedRequest, map[string]string{"error": "unexpected Host header"})
 		return
 	}
-	s.mux.ServeHTTP(w, r)
+	s.handler.ServeHTTP(w, r)
 }
 
 func isLoopback(remote string) bool {
@@ -110,12 +112,22 @@ func (s *Server) apiUsage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("ETag", etag)
-	if r.Header.Get("If-None-Match") == etag {
+	if matchesTag(r.Header.Values("If-None-Match"), etag) {
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_, _ = w.Write(body)
+}
+
+func matchesTag(ifNoneMatch []string, etag string) bool {
+	opaque := strings.TrimPrefix(etag, "W/")
+	for _, tag := range strings.Split(strings.Join(ifNoneMatch, ","), ",") {
+		if tag = strings.TrimSpace(tag); tag == "*" || strings.TrimPrefix(tag, "W/") == opaque {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Server) apiETag(w http.ResponseWriter, _ *http.Request) {

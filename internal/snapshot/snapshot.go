@@ -162,7 +162,7 @@ func (c *Collector) Refresh() {
 	}
 	sum := sha256.Sum256(body)
 	c.mu.Lock()
-	c.snap, c.body, c.etag, c.err = snap, body, `"`+hex.EncodeToString(sum[:8])+`"`, nil
+	c.snap, c.body, c.etag, c.err = snap, body, `W/"`+hex.EncodeToString(sum[:8])+`"`, nil
 	c.mu.Unlock()
 	m := snap.Meta
 	c.opts.Logger.Info("collected", "rows", len(snap.Rows), "ms", m.CollectMS, "reread", m.CacheMisses,
