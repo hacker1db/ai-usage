@@ -349,8 +349,8 @@ never added to token counts.
 
 ## Development
 
-`make check` is the gate CI runs: gofmt, `go vet`, race tests, a `node --check` of `app.js`, the
-stdlib-only dependency rule, and `govulncheck ./...` when it is installed
+`make check` is the local gate, and CI runs the same checks: gofmt, `go vet`, race tests, a
+`node --check` of `app.js`, the stdlib-only dependency rule, and `govulncheck ./...` when it is installed
 (`go install golang.org/x/vuln/cmd/govulncheck@latest`). CI installs a pinned govulncheck.
 
 `make lint` runs static analysis and type checking:
@@ -362,12 +362,15 @@ stdlib-only dependency rule, and `govulncheck ./...` when it is installed
 - `tsc --noEmit --checkJs --strict` over `internal/web/static/app.js` (it carries `// @ts-check`),
   with a pinned TypeScript run through `npx`; no `package.json` is needed.
 
-CI's `lint` job runs [super-linter](https://github.com/super-linter/super-linter) (slim) on the
-whole tree with an explicit set of validators: golangci-lint on the Go module, actionlint and
-zizmor on workflows, shellcheck and shfmt on `scripts/` (shfmt follows
-[`.editorconfig`](.editorconfig)), markdownlint, yamllint, JSON, EditorConfig, and gitleaks. Its
-configs live in [`.github/linters/`](.github/linters); then the job runs the same `tsc` check.
-Linter tools are CI-only; the Go module itself stays stdlib-only.
+CI's `lint-go` job runs `make lint-go` (golangci-lint). Its `lint` job runs `make typecheck-js` and
+`make lint-repo`, which checks everything that is not Go: actionlint and zizmor on workflows,
+shellcheck, shfmt and an executable-bit check on `scripts/` (shfmt follows
+[`.editorconfig`](.editorconfig)), markdownlint, yamllint, ESLint on JSON, EditorConfig, and
+gitleaks. The linters are pinned one by one in [`.github/linters/`](.github/linters) next to their
+configs: release binaries by SHA-256 in `tools.txt` (installed by
+[`scripts/install-linters.sh`](scripts/install-linters.sh), Linux x86-64), yamllint in
+`requirements.txt`, and the Node linters in `node/package-lock.json`. To update a binary, change its
+URL and checksum in `tools.txt`. Linter tools are CI-only; the Go module itself stays stdlib-only.
 
 Tests beyond `make check`:
 
@@ -377,7 +380,9 @@ Tests beyond `make check`:
   Anthropic SDKs (pinned by `test/sdk/package-lock.json`; test-only, never shipped).
 
 CI runs both as the `coverage` and `integration` jobs and keeps the HTML report and the
-integration log as artifacts.
+integration log as artifacts. The race tests run once per CI run, in `coverage`; the `check` job runs
+the rest of `make check` (`make check-static`). Each Go job has its own build cache
+([`.github/actions/go`](.github/actions/go/action.yml)), keyed on the Go sources.
 
 The repo's [`.mcp.json`](.mcp.json) adds a pinned, headless Playwright MCP server, which agents
 use to screenshot the dashboard and test reports for pull requests. It drives Playwright's own
@@ -386,8 +391,8 @@ Screenshots land in `reports/screenshots/`, which is git-ignored.
 
 ## Releases
 
-Every push to `main` runs [`release.yml`](.github/workflows/release.yml): the same `make check` and
-`lint` jobs as pull requests ([`ci.yml`](.github/workflows/ci.yml)), then a release decision made by
+Every push to `main` runs [`release.yml`](.github/workflows/release.yml): the same jobs as
+pull requests ([`ci.yml`](.github/workflows/ci.yml)), then a release decision made by
 [`scripts/nextversion`](scripts/nextversion/main.go) from the commits since the newest `vX.Y.Z`
 tag. Install with `brew install hacker1db/tap/ai-usage hacker1db/tap/foundry-entra-proxy`; both
 formulas build from the same release tarball.
