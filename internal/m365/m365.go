@@ -190,9 +190,11 @@ func (c *Client) Sync(ctx context.Context, upn string, now time.Time) ([]Day, er
 }
 
 func (c *Client) SyncFrom(ctx context.Context, upn string, now time.Time, from string) ([]Day, error) {
-	refresh := ""
+	refresh, probed := "", ""
+	var probedRows []Day
 	for back := 2; back <= 10 && refresh == ""; back++ {
-		rows, err := c.FetchDay(ctx, now.UTC().AddDate(0, 0, -back).Format("2006-01-02"))
+		date := now.UTC().AddDate(0, 0, -back).Format("2006-01-02")
+		rows, err := c.FetchDay(ctx, date)
 		var ge *GraphError
 		if errors.As(err, &ge) && ge.Status == http.StatusBadRequest {
 			continue
@@ -200,6 +202,7 @@ func (c *Client) SyncFrom(ctx context.Context, upn string, now time.Time, from s
 		if err != nil {
 			return nil, err
 		}
+		probed, probedRows = date, rows
 		for _, d := range rows {
 			if d.RefreshDate > refresh {
 				refresh = d.RefreshDate
@@ -215,9 +218,11 @@ func (c *Client) SyncFrom(ctx context.Context, upn string, now time.Time, from s
 	seen := map[string]bool{}
 	for i := syncSpan(end, from) - 1; i >= 0; i-- {
 		date := end.AddDate(0, 0, -i).Format("2006-01-02")
-		rows, err := c.FetchDay(ctx, date)
-		if err != nil {
-			return out, fmt.Errorf("%s: %w", date, err)
+		rows := probedRows
+		if date != probed {
+			if rows, err = c.FetchDay(ctx, date); err != nil {
+				return out, fmt.Errorf("%s: %w", date, err)
+			}
 		}
 		for _, d := range rows {
 			if !strings.EqualFold(d.UPN, upn) || seen[d.Date] {
