@@ -195,7 +195,7 @@ function observe() {
 if ($("main")) {
   observe();
   applyFilter();
-  setInterval(poll, POLL_MS);
+  setInterval(() => { if (!document.hidden) poll(); }, POLL_MS);
   setInterval(tick, 1000);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) poll(); });
   tick();
