@@ -1,4 +1,4 @@
-# golangci-lint v2 configuration. Used by super-linter in CI (GO_MODULES) and by `make lint`
+# golangci-lint v2 configuration. Used by `make lint-go`, in CI and
 # locally: golangci-lint run --config .github/linters/.golangci.yml ./...
 version: "2"
 
