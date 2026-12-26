@@ -1,4 +1,4 @@
-# https://editorconfig.org. Also read by shfmt, which super-linter runs on scripts/.
+# https://editorconfig.org. Also read by shfmt (make lint-shfmt).
 root = true
 
 [*]

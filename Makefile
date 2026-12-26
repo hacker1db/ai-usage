@@ -3,7 +3,7 @@ LDFLAGS := -X main.version=$(VERSION)
 
 REPO_LINTERS := lint-actions lint-zizmor lint-shell lint-shfmt lint-exec lint-editorconfig \
 	lint-gitleaks lint-markdown lint-yaml lint-json
-SHELL_SCRIPTS = $(shell git ls-files '*.sh')
+SHELL_SCRIPTS := $(shell git ls-files '*.sh')
 NODE_LINTERS := .github/linters/node/node_modules/.bin
 
 .PHONY: build test test-integration coverage check check-static lint lint-go typecheck-js lint-repo \
@@ -81,7 +81,7 @@ lint-editorconfig:
 
 lint-gitleaks:
 	@tree="$$(mktemp -d)" && trap 'rm -rf "$$tree"' EXIT && \
-		git checkout-index --all --prefix="$$tree/" && \
+		git ls-files -z | tar --null -cf - -T - | tar -xf - -C "$$tree" && \
 		gitleaks directory --no-banner --redact --verbose "$$tree"
 
 lint-markdown:

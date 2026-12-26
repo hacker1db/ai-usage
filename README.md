@@ -363,8 +363,8 @@ never added to token counts.
   with a pinned TypeScript run through `npx`; no `package.json` is needed.
 
 CI's `lint-go` job runs `make lint-go` (golangci-lint). Its `lint` job runs `make typecheck-js` and
-`make lint-repo`, which checks everything that is not Go: actionlint and zizmor on workflows,
-shellcheck, shfmt and an executable-bit check on `scripts/` (shfmt follows
+`make lint-repo`, which checks everything that is not Go: actionlint and zizmor on `.github/`,
+shellcheck, shfmt and an executable-bit check on tracked `*.sh` files (shfmt follows
 [`.editorconfig`](.editorconfig)), markdownlint, yamllint, ESLint on JSON, EditorConfig, and
 gitleaks. The linters are pinned one by one in [`.github/linters/`](.github/linters) next to their
 configs: release binaries by SHA-256 in `tools.txt` (installed by
