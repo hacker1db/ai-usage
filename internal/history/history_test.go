@@ -3,7 +3,10 @@ package history
 import (
 	"os"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"testing"
+	"time"
 
 	"ai-usage/internal/usage"
 )
@@ -88,5 +91,30 @@ func TestUpgradesLegacyLayoutWithoutLosingRows(t *testing.T) {
 	}
 	if _, ok := re.Session("claude-code|personal|s1"); !ok {
 		t.Fatal("session lost in upgrade")
+	}
+}
+
+func TestSessionsSinceOrdersTiesTheSameWayEveryTime(t *testing.T) {
+	s := Open("", false)
+	last := "2026-11-07T17:30:00Z"
+	var sessions []usage.SessionRow
+	for i := range 20 {
+		sessions = append(sessions, usage.SessionRow{Tool: "codex", Profile: "p", ID: strconv.Itoa(i), Last: last, Requests: 1})
+	}
+	if _, err := s.Merge(nil, sessions); err != nil {
+		t.Fatal(err)
+	}
+	order := func() []string {
+		var ids []string
+		for _, x := range s.SessionsSince(time.Time{}) {
+			ids = append(ids, x.ID)
+		}
+		return ids
+	}
+	first := order()
+	for range 10 {
+		if got := order(); len(got) != 20 || !slices.Equal(got, first) {
+			t.Fatalf("order changed: %v and %v", first, got)
+		}
 	}
 }

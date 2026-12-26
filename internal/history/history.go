@@ -236,7 +236,12 @@ func (s *Store) SessionsSince(cutoff time.Time) []usage.SessionRow {
 			out = append(out, x)
 		}
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].LastTime().After(out[j].LastTime()) })
+	sort.Slice(out, func(i, j int) bool {
+		if a, b := out[i].LastTime(), out[j].LastTime(); !a.Equal(b) {
+			return a.After(b)
+		}
+		return out[i].Key().String() < out[j].Key().String()
+	})
 	return out
 }
 

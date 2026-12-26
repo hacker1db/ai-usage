@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strconv"
 	"sync"
 	"time"
 
@@ -65,6 +66,8 @@ type Snapshot struct {
 
 	Costs []billing.Status `json:"costs,omitempty"`
 }
+
+const GeneratedHeader = "X-Snapshot-Generated"
 
 type Options struct {
 	Days          int
@@ -160,13 +163,30 @@ func (c *Collector) Refresh() {
 		c.opts.Logger.Error("encode snapshot", "error", err)
 		return
 	}
-	sum := sha256.Sum256(body)
+	tag, err := contentTag(snap)
+	if err != nil {
+		c.opts.Logger.Error("tag snapshot", "error", err)
+		return
+	}
 	c.mu.Lock()
-	c.snap, c.body, c.etag, c.err = snap, body, `W/"`+hex.EncodeToString(sum[:8])+`"`, nil
+	c.snap, c.body, c.etag, c.err = snap, body, tag, nil
 	c.mu.Unlock()
 	m := snap.Meta
 	c.opts.Logger.Info("collected", "rows", len(snap.Rows), "ms", m.CollectMS, "reread", m.CacheMisses,
 		"cached", m.CacheHits, "history_only", m.HistoryOnlyRows)
+}
+
+func contentTag(snap *Snapshot) (string, error) {
+	content := *snap
+	g := snap.Meta.Generated
+	content.Meta.Generated = time.Date(g.Year(), g.Month(), g.Day(), g.Hour(), 0, 0, 0, g.Location())
+	content.Meta.CollectMS, content.Meta.CacheHits, content.Meta.CacheMisses = 0, 0, 0
+	raw, err := json.Marshal(&content)
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256(raw)
+	return `W/"` + hex.EncodeToString(sum[:8]) + `"`, nil
 }
 
 func (c *Collector) Current() (snap *Snapshot, body []byte, etag string, err error) {
@@ -251,6 +271,16 @@ func tildeOr(p string) string {
 		return ""
 	}
 	return usage.Tilde(p)
+}
+
+func (s *Snapshot) WithGenerated(unixMilli string) *Snapshot {
+	ms, err := strconv.ParseInt(unixMilli, 10, 64)
+	if err != nil {
+		return s
+	}
+	updated := *s
+	updated.Meta.Generated = time.UnixMilli(ms).In(s.Meta.Generated.Location())
+	return &updated
 }
 
 func Decode(body []byte) (*Snapshot, error) {

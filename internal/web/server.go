@@ -119,6 +119,7 @@ func (s *Server) apiUsage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("ETag", etag)
+	w.Header().Set(snapshot.GeneratedHeader, strconv.FormatInt(snap.Meta.Generated.UnixMilli(), 10))
 	if matchesTag(r.Header.Values("If-None-Match"), etag) {
 		w.WriteHeader(http.StatusNotModified)
 		return
