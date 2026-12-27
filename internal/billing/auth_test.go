@@ -129,6 +129,22 @@ func TestAzureEndpointsFindsSubscriptions(t *testing.T) {
 	}
 }
 
+func TestAzureEndpointsFlagsPartialVisibility(t *testing.T) {
+	run := func(_ context.Context, _ string, args ...string) ([]byte, error) {
+		if args[0] == "graph" {
+			return []byte(`[{"id":"` + resource + `","subscriptionId":"` + sub + `","endpoint":"one-foundry"}]`), nil
+		}
+		return []byte(`{"properties":{"columns":[{"name":"Currency"},{"name":"ResourceId"},{"name":"PreTaxCost"},{"name":"UsageDate"}],"rows":[["USD","x",2,20261101]]}}`), nil
+	}
+	r, err := AzureEndpoints(context.Background(), run, []string{"one-foundry", "hidden-foundry"}, "2026-11")
+	if err != nil || len(r.Items) != 1 {
+		t.Fatalf("%+v %v", r, err)
+	}
+	if !strings.Contains(r.Basis, "partial") || !strings.Contains(r.Basis, "hidden-foundry") {
+		t.Fatalf("a missing endpoint was dropped silently: %q", r.Basis)
+	}
+}
+
 func TestRateLimitsAreTransientWithRetryAfter(t *testing.T) {
 	now := time.Unix(1_800_000_000, 0)
 	if got := retryAfter("x-ms-ratelimit-microsoft.costmanagement-qpu-retry-after: 47", now); got != 47*time.Second {

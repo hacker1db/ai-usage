@@ -1,7 +1,7 @@
 name: ci
 
 # The checks every change must pass. Runs on pull requests and is called by release.yml before
-# anything is tagged. A caller must grant statuses: write for the lint job's per-linter statuses.
+# anything is tagged.
 on:
   pull_request:
   workflow_call:
@@ -16,14 +16,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: ./.github/actions/go # zizmor: ignore[self-repository]
         with:
-          go-version-file: go.mod
+          cache-name: check
       - name: Install govulncheck
         run: go install golang.org/x/vuln/cmd/govulncheck@v1.9.0
-      # make check runs govulncheck because it is now on PATH.
-      - name: make check
-        run: make check
+      # make check-static runs govulncheck because it is now on PATH.
+      - name: make check-static
+        run: make check-static
 
   # Unit-test coverage with the internal/gateway floor; the HTML report is kept as an artifact.
   coverage:
@@ -32,10 +32,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: ./.github/actions/go # zizmor: ignore[self-repository]
         with:
-          go-version-file: go.mod
+          cache-name: coverage
       - name: make coverage
+        env:
+          GOFLAGS: -count=1
         run: |
           set -o pipefail
           make coverage | tee coverage-summary.txt
@@ -62,9 +64,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: ./.github/actions/go # zizmor: ignore[self-repository]
         with:
-          go-version-file: go.mod
+          cache-name: integration
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "24"
@@ -90,34 +92,42 @@ jobs:
             test-artifacts/gateway.log
           retention-days: 14
 
-  lint:
+  lint-go:
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      statuses: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
           persist-credentials: false
-      # Linter configs live in .github/linters/. Listing validators turns every other one off.
-      - name: super-linter
-        uses: super-linter/super-linter/slim@2da136927bd4a73596db63044b504547c62cb854 # v9.0.0
+      - uses: ./.github/actions/go # zizmor: ignore[self-repository]
+        with:
+          cache-name: lint-go
+      - name: Install golangci-lint
+        run: |
+          scripts/install-linters.sh "$RUNNER_TEMP/linters" golangci-lint
+          echo "$RUNNER_TEMP/linters" >> "$GITHUB_PATH"
+      - name: make lint-go
+        run: make lint-go
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+      - name: Install linters
+        run: |
+          python3 -m venv "$RUNNER_TEMP/yamllint"
+          "$RUNNER_TEMP/yamllint/bin/pip" install --quiet --only-binary :all: --require-hashes -r .github/linters/requirements.txt
+          npm ci --ignore-scripts --no-audit --no-fund --prefix .github/linters/node
+          scripts/install-linters.sh "$RUNNER_TEMP/linters" actionlint zizmor shellcheck shfmt gitleaks editorconfig-checker
+          ln -s "$RUNNER_TEMP/yamllint/bin/yamllint" "$RUNNER_TEMP/linters/yamllint"
+          echo "$RUNNER_TEMP/linters" >> "$GITHUB_PATH"
+      - name: make lint-repo typecheck-js
+        run: make --keep-going --jobs=4 --output-sync=target lint-repo typecheck-js
+      - name: zizmor online audits
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          DEFAULT_BRANCH: main
-          VALIDATE_ALL_CODEBASE: true
-          VALIDATE_BASH: true
-          VALIDATE_BASH_EXEC: true
-          VALIDATE_EDITORCONFIG: true
-          VALIDATE_GITHUB_ACTIONS: true
-          VALIDATE_GITHUB_ACTIONS_ZIZMOR: true
-          VALIDATE_GITLEAKS: true
-          VALIDATE_GO_MODULES: true
-          VALIDATE_JSON: true
-          VALIDATE_MARKDOWN: true
-          VALIDATE_SHELL_SHFMT: true
-          VALIDATE_YAML: true
-      # Type-checks the dashboard script (it carries // @ts-check) with a pinned TypeScript.
-      - name: Type-check app.js
-        run: make typecheck-js
+          GH_TOKEN: ${{ github.token }}
+        run: make lint-zizmor
