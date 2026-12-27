@@ -2,7 +2,8 @@ package web
 
 import (
 	"fmt"
-	"net/http"
+	"maps"
+	"slices"
 	"strings"
 
 	"ai-usage/internal/palette"
@@ -17,9 +18,10 @@ func tokensCSS() string {
 			scheme = "dark"
 		}
 		fmt.Fprintf(&b, "  color-scheme: %s;\n", scheme)
-		for k, v := range map[string]string{"surface": ink.Surface, "page": ink.Page, "ink": ink.Primary,
-			"ink-2": ink.Secondary, "muted": ink.Muted, "grid": ink.Grid, "axis": ink.Axis} {
-			fmt.Fprintf(&b, "  --%s: %s;\n", k, v)
+		inks := map[string]string{"surface": ink.Surface, "page": ink.Page, "ink": ink.Primary,
+			"ink-2": ink.Secondary, "muted": ink.Muted, "grid": ink.Grid, "axis": ink.Axis}
+		for _, k := range slices.Sorted(maps.Keys(inks)) {
+			fmt.Fprintf(&b, "  --%s: %s;\n", k, inks[k])
 		}
 		for i, v := range palette.Series[m] {
 			fmt.Fprintf(&b, "  --s%d: %s;\n", i, v)
@@ -33,17 +35,12 @@ func tokensCSS() string {
 		for i, v := range palette.Accent[m] {
 			fmt.Fprintf(&b, "  --a%d: %s;\n", i, v)
 		}
-		for k, v := range palette.Status {
-			fmt.Fprintf(&b, "  --%s: %s;\n", k, v)
+		for _, k := range slices.Sorted(maps.Keys(palette.Status)) {
+			fmt.Fprintf(&b, "  --%s: %s;\n", k, palette.Status[k])
 		}
 		return b.String()
 	}
 	return ":root {\n" + vars(palette.Light) + "}\n" +
 		"@media (prefers-color-scheme: dark) {\n  :root:not([data-theme=\"light\"]) {\n" + vars(palette.Dark) + "  }\n}\n" +
 		":root[data-theme=\"dark\"] {\n" + vars(palette.Dark) + "}\n"
-}
-
-func (s *Server) tokens(w http.ResponseWriter, _ *http.Request) {
-	w.Header().Set("Content-Type", "text/css; charset=utf-8")
-	_, _ = w.Write([]byte(s.tokenCSS))
 }

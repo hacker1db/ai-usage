@@ -59,8 +59,15 @@ func New(c *snapshot.Collector, port int, workReportDir string, log *slog.Logger
 	p := strconv.Itoa(port)
 	s := &Server{c: c, workReportDir: workReportDir, tmpl: t, log: log, mux: http.NewServeMux(),
 		allowedHosts: map[string]bool{"127.0.0.1:" + p: true, "localhost:" + p: true, "[::1]:" + p: true}, tokenCSS: tokensCSS()}
-	static, _ := fs.Sub(staticFS, "static")
-	s.mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(static)))
+	files, err := fs.Sub(staticFS, "static")
+	if err != nil {
+		return nil, err
+	}
+	static, err := staticHandler(files)
+	if err != nil {
+		return nil, err
+	}
+	s.mux.Handle("GET /static/", http.StripPrefix("/static/", static))
 	s.mux.HandleFunc("GET /tokens.css", s.tokens)
 	s.mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, 200, map[string]string{"status": "ok"}) })
 	s.mux.HandleFunc("GET /api/usage", s.apiUsage)
