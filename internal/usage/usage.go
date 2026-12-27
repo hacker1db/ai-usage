@@ -21,6 +21,7 @@ const (
 	ToolCopilot     = "copilot"
 	ToolAntigravity = "antigravity"
 	ToolPi          = "pi"
+	ToolOpenCode    = "opencode"
 	ToolProxy       = "foundry-proxy"
 	ToolGateway     = "ai-gateway"
 	ToolM365        = "m365-copilot" // Microsoft 365 Copilot: requests only, Graph reports no tokens

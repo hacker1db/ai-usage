@@ -42,8 +42,13 @@ func GroupByKey(key string) Group {
 	if g, ok := groupByKey[key]; ok {
 		return g
 	}
-	if tool, profile, ok := strings.Cut(key, ":"); ok && tool == usage.ToolPi && profile != "" {
-		return Group{Key: key, Label: "Pi · " + profile, Slot: Other.Slot}
+	if tool, profile, ok := strings.Cut(key, ":"); ok && profile != "" {
+		switch tool {
+		case usage.ToolPi:
+			return Group{Key: key, Label: "Pi · " + profile, Slot: Other.Slot}
+		case usage.ToolOpenCode:
+			return Group{Key: key, Label: "OpenCode · " + profile, Slot: Other.Slot}
+		}
 	}
 	return Other
 }
@@ -90,6 +95,8 @@ func DetailGroupOf(tool, profile string) Group {
 		label = "M365 Copilot"
 	case usage.ToolPi:
 		label = "Pi"
+	case usage.ToolOpenCode:
+		label = "OpenCode"
 	}
 	if profile != "" {
 		label += " · " + profile
@@ -121,6 +128,7 @@ var Tabs = []Tab{
 	{Option{"gateway", "Gateway"}, func(t, _ string) bool { return t == usage.ToolGateway }},
 	{Option{"m365", "M365 Copilot"}, func(t, _ string) bool { return t == usage.ToolM365 }},
 	{Option{"pi", "Pi"}, func(t, _ string) bool { return t == usage.ToolPi }},
+	{Option{"opencode", "OpenCode"}, func(t, _ string) bool { return t == usage.ToolOpenCode }},
 }
 
 type Metric struct {
