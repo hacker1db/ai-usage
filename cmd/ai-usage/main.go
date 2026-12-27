@@ -91,7 +91,7 @@ func sourceFlags(fs *flag.FlagSet) func() sources.Options {
 	return func() sources.Options {
 		o := sources.Options{CodexHome: *codex, CodexExtra: sources.DefaultCodexExtras(*codex), CopilotDB: *copilot,
 			AntigravityHome: *antigravity, AntigravityExtra: sources.DefaultAntigravityExtras(*antigravity),
-			PiHome: *pi, ProxyLog: *proxy, GatewayLog: *gw, M365Store: *m365}
+			PiHome: *pi, PiExtra: sources.DefaultPiExtras(*pi), ProxyLog: *proxy, GatewayLog: *gw, M365Store: *m365}
 		if len(claude) > 0 {
 			o.Claude = claude
 		}

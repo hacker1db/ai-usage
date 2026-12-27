@@ -53,8 +53,8 @@ func TestPiProvidersAreDistinctGroups(t *testing.T) {
 	if len(d.APICost.Rows) != 1 || d.APICost.Rows[0].Group.Key != "pi:subq" {
 		t.Fatalf("api cost rows = %+v, want only pi:subq", d.APICost.Rows)
 	}
-	if len(d.APICost.Unpriced) != 1 || d.APICost.Unpriced[0] != "qwen3-coder-30b" {
-		t.Fatalf("unpriced = %v, want [qwen3-coder-30b]", d.APICost.Unpriced)
+	if len(d.APICost.Unpriced) != 0 {
+		t.Fatalf("unpriced = %v, want empty (fleet-local should cost zero)", d.APICost.Unpriced)
 	}
 
 	subqOnly := Build(snap, Filters{Tab: "pi", Profile: "pi:subq", Range: "24h", Metric: "total"}, now)

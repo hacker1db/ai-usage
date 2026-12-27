@@ -14,6 +14,7 @@ type piUsage struct {
 	Output      usage.Int `json:"output"`
 	CacheRead   usage.Int `json:"cacheRead"`
 	CacheWrite  usage.Int `json:"cacheWrite"`
+	Reasoning   usage.Int `json:"reasoning"`
 	TotalTokens usage.Int `json:"totalTokens"`
 }
 
@@ -67,6 +68,7 @@ func ParsePiFile(path string) PiFile {
 	curProvider := ""
 	curModel := ""
 	var forkCutoff time.Time
+	seenIDs := map[string]struct{}{}
 
 	readErr := usage.EachJSONLine(path, func(line []byte) {
 		var e piEntry
@@ -107,6 +109,12 @@ func ParsePiFile(path string) PiFile {
 		msg := e.Message
 		if msg == nil {
 			return
+		}
+		if e.ID != "" {
+			if _, dup := seenIDs[string(e.ID)]; dup {
+				return
+			}
+			seenIDs[string(e.ID)] = struct{}{}
 		}
 		ts := e.Timestamp.Time
 		if ts.IsZero() && msg.Timestamp > 0 {
@@ -178,6 +186,10 @@ func ParsePiFile(path string) PiFile {
 		cr, cw := int64(u.CacheRead), int64(u.CacheWrite)
 		in := int64(u.Input) + cr + cw
 		outTok := int64(u.Output)
+		reas := int64(u.Reasoning)
+		if outTok == 0 && reas > 0 {
+			outTok = reas
+		}
 		if in == 0 && outTok == 0 {
 			return
 		}
@@ -196,7 +208,7 @@ func ParsePiFile(path string) PiFile {
 			profile: provider,
 			rec: usage.Record{
 				Model: model, Time: ts, Session: out.sid,
-				Input: in, Cached: cr, CacheWrite: cw, Output: outTok,
+				Input: in, Cached: cr, CacheWrite: cw, Output: outTok, Reasoning: reas,
 			},
 		})
 	})
