@@ -238,3 +238,26 @@ func TestSyncFromCoversGapSinceLastStoredDay(t *testing.T) {
 		t.Fatalf("got %d days, err %v; want the %d-day cap", len(days), err, maxSyncDays)
 	}
 }
+
+func TestSyncDownloadsEachDayOnce(t *testing.T) {
+	requests := map[string]int{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, date, _ := strings.Cut(strings.TrimSuffix(r.URL.Path, ")"), "(date=")
+		requests[date]++
+		_ = json.NewEncoder(w).Encode(map[string]any{"value": []Day{{RefreshDate: "2026-11-21", Date: date, UPN: "me@x", Actions: 1}}})
+	}))
+	defer srv.Close()
+	c := &Client{Base: srv.URL, Tokens: fixedToken("tok")}
+	days, err := c.Sync(context.Background(), "me@x", time.Date(2026, 11, 23, 9, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(days) != defaultSyncDays || len(requests) != defaultSyncDays {
+		t.Errorf("%d days from %d dates", len(days), len(requests))
+	}
+	for date, n := range requests {
+		if n != 1 {
+			t.Errorf("%s was downloaded %d times", date, n)
+		}
+	}
+}
