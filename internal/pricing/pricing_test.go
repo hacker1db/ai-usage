@@ -55,3 +55,63 @@ func TestEstimateTracksUnpriced(t *testing.T) {
 		t.Fatalf("unpriced = %v", got)
 	}
 }
+
+func TestCodexModelsArePriced(t *testing.T) {
+	want := map[string]Price{
+		"gpt-6.3-astra": openai(8, 0.40, 40),
+		"gpt-6.2-astra": openai(8, 0.40, 40),
+		"gpt-6.2-sol":   openai(2, 0.10, 10),
+		"gpt-5.6-sol":   openai(5, 0.50, 30),
+		"gpt-5.6-terra": openai(2, 0.20, 12),
+		"gpt-5.6-luna":  openai(0.20, 0.02, 1.20),
+	}
+	for m, w := range want {
+		if p, ok := Lookup(m); !ok || p != w {
+			t.Errorf("Lookup(%q) = %+v, %v; want %+v", m, p, ok, w)
+		}
+	}
+}
+
+func TestLongContextTierIsPerRequest(t *testing.T) {
+	cases := []struct {
+		model  string
+		prompt int64
+		want   string
+	}{
+		{"claude-haiku-5-5", 100_000, "claude-haiku-5-5"},
+		{"claude-haiku-5-5", 100_001, "claude-haiku-5-5" + LongSuffix},
+		{"claude-opus-5-5", 900_000, "claude-opus-5-5"},
+		{"gpt-6.2-sol", 272_000, "gpt-6.2-sol"},
+		{"gpt-6.2-sol", 272_001, "gpt-6.2-sol" + LongSuffix},
+		{"codex-auto-review", 900_000, "codex-auto-review"},
+		{"", 900_000, ""},
+	}
+	for _, c := range cases {
+		if got := LongContext(c.model, c.prompt); got != c.want {
+			t.Errorf("LongContext(%q, %d) = %q, want %q", c.model, c.prompt, got, c.want)
+		}
+	}
+}
+
+func TestLongContextPrices(t *testing.T) {
+	x := usage.Metrics{Input: 4_000_000, Cached: 1_000_000, CacheWrite: 2_000_000, CacheWrite1h: 1_000_000,
+		Output: 1_000_000, Total: 5_000_000}
+	haiku, ok := Lookup("claude-haiku-5-5" + LongSuffix)
+	if !ok {
+		t.Fatal("long-context haiku not priced")
+	}
+	if got, want := haiku.Cost(x), 0.50+0.05+0.625+1+2.50; math.Abs(got-want) > 1e-9 {
+		t.Fatalf("long haiku cost = %v, want %v", got, want)
+	}
+	sol, ok := Lookup("openai/gpt-6.2-sol" + LongSuffix)
+	if !ok {
+		t.Fatal("long-context gpt-6.2-sol not priced")
+	}
+	y := usage.Metrics{Input: 3_000_000, Cached: 1_000_000, Output: 1_000_000, Total: 4_000_000}
+	if got, want := sol.Cost(y), 2*4+0.20+15.0; math.Abs(got-want) > 1e-9 {
+		t.Fatalf("long gpt-6.2-sol cost = %v, want %v", got, want)
+	}
+	if p, ok := Lookup("claude-opus-5-5" + LongSuffix); !ok || p != anthropic(4, 0.20, 20) {
+		t.Fatalf("a model without a long tier should keep its standard price, got %+v %v", p, ok)
+	}
+}

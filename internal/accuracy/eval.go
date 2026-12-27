@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"ai-usage/internal/pricing"
 	"ai-usage/internal/sources"
 	"ai-usage/internal/usage"
 )
@@ -141,7 +142,11 @@ func Run(o sources.Options, start, end time.Time, daily bool) ([]Row, []string, 
 		if s.Status == "not found" {
 			continue
 		}
-		if s.Status != "ok" || len(s.Errors) > 0 {
+		stale := strings.HasPrefix(s.Status, "stale:")
+		if stale {
+			notes = append(notes, s.Source+" stale")
+		}
+		if s.Status != "ok" && !stale || len(s.Errors) > 0 {
 			return nil, nil, fmt.Errorf("%s: collector reported incomplete data", s.Source)
 		}
 	}
@@ -171,10 +176,12 @@ func Run(o sources.Options, start, end time.Time, daily bool) ([]Row, []string, 
 		if r.Bucket >= end.Format(time.DateOnly) {
 			continue
 		}
-		c := days[r.Key]
-		c.got = r.Metrics
-		c.estimate = estimate(r)
-		days[r.Key] = c
+		k := r.Key
+		k.Model = strings.TrimSuffix(k.Model, pricing.LongSuffix)
+		c := days[k]
+		c.got.Add(r.Metrics)
+		c.estimate += estimate(r)
+		days[k] = c
 	}
 	sums := map[usage.Key]comparison{}
 	rows := []Row{}

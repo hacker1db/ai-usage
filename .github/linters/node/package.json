@@ -1,0 +1,10 @@
+{
+  "name": "ai-usage-linters",
+  "private": true,
+  "description": "Pinned Node linters for make lint-repo; CI only, never shipped",
+  "devDependencies": {
+    "eslint": "9.39.4",
+    "eslint-plugin-jsonc": "3.4.2",
+    "markdownlint-cli": "0.49.1"
+  }
+}

@@ -161,3 +161,80 @@ func TestSyncSkipsEmptyProbeDates(t *testing.T) {
 		t.Fatalf("days %v err %v", days, err)
 	}
 }
+
+type rotatingToken struct {
+	calls       atomic.Int32
+	invalidated []string
+}
+
+func (r *rotatingToken) Token(context.Context) (string, error) {
+	if r.calls.Add(1) == 1 {
+		return "expired", nil
+	}
+	return "tok", nil
+}
+
+func (r *rotatingToken) Invalidate(rejected string) { r.invalidated = append(r.invalidated, rejected) }
+
+func TestGetRefreshesRejectedTokenOnce(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer tok" {
+			w.WriteHeader(401)
+			return
+		}
+		_, _ = w.Write([]byte(`{"value":[{"reportSelectedDate":"2026-11-20","userPrincipalName":"me@x","allAppsCopilotActionCount":2}]}`))
+	}))
+	defer srv.Close()
+	src := &rotatingToken{}
+	c := &Client{Base: srv.URL, Tokens: src}
+	rows, err := c.FetchDay(context.Background(), "2026-11-20")
+	if err != nil || len(rows) != 1 {
+		t.Fatalf("rows %v err %v", rows, err)
+	}
+	if len(src.invalidated) != 1 || src.invalidated[0] != "expired" {
+		t.Fatalf("invalidated %v", src.invalidated)
+	}
+}
+
+func TestGetStopsAfterOneRefresh(t *testing.T) {
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		w.WriteHeader(401)
+	}))
+	defer srv.Close()
+	c := &Client{Base: srv.URL, Tokens: &rotatingToken{}}
+	_, err := c.FetchDay(context.Background(), "2026-11-20")
+	var ge *GraphError
+	if !errors.As(err, &ge) || ge.Status != 401 || calls.Load() != 2 {
+		t.Fatalf("err %v after %d calls", err, calls.Load())
+	}
+}
+
+func TestSyncFromCoversGapSinceLastStoredDay(t *testing.T) {
+	var asked []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		p := r.URL.Path
+		date := strings.TrimSuffix(p[strings.Index(p, "(date=")+len("(date="):], ")")
+		asked = append(asked, date)
+		if date > "2026-11-20" {
+			_, _ = w.Write([]byte(`{"value":[]}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"value":[{"reportRefreshDate":"2026-11-20","reportSelectedDate":"` + date + `","userPrincipalName":"me@x","allAppsCopilotActionCount":1}]}`))
+	}))
+	defer srv.Close()
+	c := &Client{Base: srv.URL, Tokens: fixedToken("tok")}
+	now := time.Date(2026, 11, 23, 0, 0, 0, 0, time.UTC)
+	days, err := c.SyncFrom(context.Background(), "me@x", now, "2026-11-01")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(days) != 20 || days[0].Date != "2026-11-01" || days[19].Date != "2026-11-20" {
+		t.Fatalf("got %d days from %s", len(days), days[0].Date)
+	}
+	days, err = c.SyncFrom(context.Background(), "me@x", now, "2025-01-01")
+	if err != nil || len(days) != maxSyncDays {
+		t.Fatalf("got %d days, err %v; want the %d-day cap", len(days), err, maxSyncDays)
+	}
+}

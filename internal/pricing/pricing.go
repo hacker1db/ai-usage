@@ -7,7 +7,7 @@ import (
 	"ai-usage/internal/usage"
 )
 
-const AsOf = "2026-12-06"
+const AsOf = "2026-12-17"
 
 var Sources = []string{
 	"https://platform.claude.com/docs/en/about-claude/pricing",
@@ -57,11 +57,17 @@ var Table = map[string]Price{
 	"claude-haiku-5-5":  anthropic(0.10, 0.01, 0.50),
 	"claude-haiku-4-5":  anthropic(1, 0.10, 5),
 
+	"gpt-6.3-astra": openai(8, 0.40, 40),
+	"gpt-6.2-astra": openai(8, 0.40, 40),
 	"gpt-6-astra":   openai(10, 1, 50),
+	"gpt-6.2-sol":   openai(2, 0.10, 10),
 	"gpt-6.1-sol":   openai(2, 0.10, 10),
 	"gpt-6-sol":     openai(2, 0.20, 10),
 	"gpt-6.1-terra": openai(1, 0.05, 5),
 	"gpt-6-luna":    openai(0.10, 0.01, 0.50),
+	"gpt-5.6-sol":   openai(5, 0.50, 30),
+	"gpt-5.6-terra": openai(2, 0.20, 12),
+	"gpt-5.6-luna":  openai(0.20, 0.02, 1.20),
 
 	"subq-savant-1.4":    subq(0.10, 0.01, 0.50),
 	"subq-savant-latest": subq(0.10, 0.01, 0.50),
@@ -69,7 +75,49 @@ var Table = map[string]Price{
 	"subq-snap-latest":   subq(0.04, 0, 0),
 }
 
+const LongSuffix = "[long]"
+
+type longTier struct {
+	threshold int64
+	price     Price
+}
+
+const openAILongThreshold = 272_000
+
+var longTiers = func() map[string]longTier {
+	tiers := map[string]longTier{
+		"claude-haiku-5-5": {100_000, anthropic(0.50, 0.05, 2.50)},
+	}
+	for m, p := range Table {
+		if strings.HasPrefix(m, "gpt-") {
+			tiers[m] = longTier{openAILongThreshold, openai(p.Input*2, p.CacheRead*2, p.Output*1.5)}
+		}
+	}
+	return tiers
+}()
+
+func LongContext(model string, prompt int64) string {
+	if key, ok := tableKey(model); ok {
+		if t, ok := longTiers[key]; ok && prompt > t.threshold {
+			return model + LongSuffix
+		}
+	}
+	return model
+}
+
 func Lookup(model string) (Price, bool) {
+	base, long := strings.CutSuffix(strings.ToLower(strings.TrimSpace(model)), LongSuffix)
+	key, ok := tableKey(base)
+	if !ok {
+		return Price{}, false
+	}
+	if t, ok := longTiers[key]; ok && long {
+		return t.price, true
+	}
+	return Table[key], true
+}
+
+func tableKey(model string) (string, bool) {
 	m := strings.ToLower(strings.TrimSpace(model))
 	if i := strings.IndexByte(m, '['); i >= 0 {
 		m = m[:i]
@@ -78,8 +126,8 @@ func Lookup(model string) (Price, bool) {
 		m = m[i+1:]
 	}
 	m = strings.TrimPrefix(m, "anthropic.")
-	if p, ok := Table[m]; ok {
-		return p, true
+	if _, ok := Table[m]; ok {
+		return m, true
 	}
 	if strings.HasPrefix(m, "claude-") {
 		m = strings.ReplaceAll(m, ".", "-")
@@ -87,8 +135,8 @@ func Lookup(model string) (Price, bool) {
 	if i := strings.LastIndexByte(m, '-'); i > 0 && len(m)-i-1 == 8 && isDigits(m[i+1:]) {
 		m = m[:i]
 	}
-	p, ok := Table[m]
-	return p, ok
+	_, ok := Table[m]
+	return m, ok
 }
 
 func isDigits(s string) bool {

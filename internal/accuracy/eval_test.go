@@ -178,3 +178,32 @@ func TestBill(t *testing.T) {
 		t.Fatal("partial month")
 	}
 }
+
+func TestLongContextRowsShareTheModel(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, "projects"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	log := `{"type":"assistant","timestamp":"2024-01-01T12:00:00Z","message":{"id":"short","model":"claude-haiku-5-5","usage":{"input_tokens":100000,"output_tokens":10}}}
+{"type":"assistant","timestamp":"2024-01-01T12:00:00Z","message":{"id":"long","model":"claude-haiku-5-5","usage":{"input_tokens":100001,"output_tokens":10}}}
+`
+	if err := os.WriteFile(filepath.Join(dir, "projects", "a.jsonl"), []byte(log), 0600); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Date(2024, 1, 1, 0, 0, 0, 0, time.Local)
+	rows, _, err := Run(sources.Options{Claude: []sources.ClaudeDir{{Path: dir, Label: "personal"}}, CodexHome: dir, AntigravityHome: dir}, start, start.AddDate(0, 0, 2), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) == 0 {
+		t.Fatal("no rows")
+	}
+	for _, r := range rows {
+		if r.Model != "claude-haiku-5-5" && r.Model != "*" {
+			t.Errorf("unexpected model %q", r.Model)
+		}
+		if r.Absolute > 1e-9 {
+			t.Errorf("%s %s: truth %v collected %v", r.Model, r.Metric, r.Truth, r.Collected)
+		}
+	}
+}
