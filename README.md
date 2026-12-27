@@ -97,9 +97,10 @@ The web page is server-rendered HTML with inline SVG. About 200 lines of plain J
 `@ts-check` typed) add tooltips, the crosshair, live refresh (it polls `/api/etag` every 10 s and
 swaps the page body when the snapshot changes), the session filter, and a theme toggle. The page
 also works without the script. Responses of 1 KB or more are gzip-compressed for clients that accept
-it. The TUI uses raw termios ioctls (darwin and linux), an alternate screen, 24-bit color,
-`NO_COLOR`, and `-theme light`. Use `-once` to print a single frame, for example
-`ai-usage tui -once -color never | less`.
+it, and the snapshot tag changes only when the usage data or the clock hour does, so an idle
+dashboard transfers almost nothing. The TUI uses raw termios ioctls (darwin and linux), an alternate
+screen, 24-bit color, `NO_COLOR`, and `-theme light`. Use `-once` to print a single frame, for
+example `ai-usage tui -once -color never | less`.
 
 ### Ownership
 

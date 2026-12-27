@@ -189,3 +189,33 @@ func TestPickSourceFallsBackOnIncompatibleSnapshot(t *testing.T) {
 		t.Fatalf("source = %T, want local collection", src)
 	}
 }
+
+func TestUnchangedSnapshotRefreshesItsAge(t *testing.T) {
+	collected := time.Date(2026, 12, 26, 9, 10, 0, 0, time.UTC)
+	body, err := json.Marshal(&snapshot.Snapshot{Meta: snapshot.Meta{Generated: collected}, Columns: history.Columns})
+	if err != nil {
+		t.Fatal(err)
+	}
+	bodies := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("ETag", `W/"same"`)
+		if r.Header.Get("If-None-Match") == `W/"same"` {
+			w.Header().Set(snapshot.GeneratedHeader, "1798276230000")
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+		bodies++
+		_, _ = w.Write(body)
+	}))
+	defer srv.Close()
+	src := newServerSource(srv.URL)
+	for range 2 {
+		if err := src.fetch(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	snap, status := src.Current()
+	if status.Notice != "" || bodies != 1 || snap.Meta.Generated.UnixMilli() != 1798276230000 {
+		t.Errorf("notice %q, %d bodies, generated %v", status.Notice, bodies, snap.Meta.Generated)
+	}
+}

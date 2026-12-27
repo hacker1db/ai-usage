@@ -165,10 +165,10 @@ document.addEventListener("click", async (e) => {
   const btn = /** @type {HTMLButtonElement|null} */ (/** @type {Element} */ (e.target).closest?.("#refresh"));
   if (!btn) return;
   btn.disabled = true;
+  const before = generated;
   try {
     await fetch("/api/refresh", { method: "POST", headers: { "X-Requested-With": "ai-usage" } });
-    const before = etag;
-    for (let i = 0; i < 15 && etag === before; i++) {
+    for (let i = 0; i < 15 && generated === before; i++) {
       await new Promise((r) => setTimeout(r, 1000));
       await poll();
     }

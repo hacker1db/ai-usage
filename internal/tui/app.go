@@ -82,6 +82,9 @@ func (s *serverSource) fetch(ctx context.Context) (netErr error) {
 		s.err = err
 	case resp.StatusCode == http.StatusNotModified:
 		s.err, s.lastOK = nil, time.Now()
+		if s.snap != nil {
+			s.snap = s.snap.WithGenerated(resp.Header.Get(snapshot.GeneratedHeader))
+		}
 	case resp.StatusCode != http.StatusOK:
 		s.err = fmt.Errorf("dashboard answered %s", resp.Status)
 	default:
