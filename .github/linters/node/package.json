@@ -5,6 +5,9 @@
   "devDependencies": {
     "eslint": "9.39.4",
     "eslint-plugin-jsonc": "3.4.2",
-    "markdownlint-cli": "0.49.1"
+    "markdownlint-cli": "0.50.1"
+  },
+  "overrides": {
+    "katex": "0.19.3"
   }
 }
