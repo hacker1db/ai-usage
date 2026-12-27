@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	listprice "ai-usage/internal/pricing"
 	"ai-usage/internal/usage"
 )
 
@@ -83,7 +84,10 @@ func TestLookupPrecedence(t *testing.T) {
 			t.Errorf("%s: got %+v ok=%v, want input %v", model, got, ok, wantIn)
 		}
 	}
-	for _, model := range []string{"alpha-2", "beta", "gamma", ""} {
+	if got, ok := p.Lookup("alpha" + listprice.LongSuffix); !ok || got.Input != 10 {
+		t.Errorf("a long-context tag should fall back to the base model's price, got %+v ok=%v", got, ok)
+	}
+	for _, model := range []string{"alpha-2", "beta", "gamma", "", "gamma" + listprice.LongSuffix} {
 		if _, ok := p.Lookup(model); ok {
 			t.Errorf("%q should be unpriced", model)
 		}

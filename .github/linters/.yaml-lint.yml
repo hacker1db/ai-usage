@@ -1,5 +1,5 @@
 ---
-# yamllint config for super-linter: the defaults, minus the 80-column limit and the "---"
+# yamllint config for `make lint-yaml`: the defaults, minus the 80-column limit and the "---"
 # document marker, neither of which the workflows or examples use.
 extends: default
 rules:

@@ -61,6 +61,10 @@ type TokenSource interface {
 	Token(ctx context.Context) (string, error)
 }
 
+type invalidator interface {
+	Invalidate(rejected string)
+}
+
 type Client struct {
 	Base   string
 	HTTP   *http.Client
@@ -108,6 +112,7 @@ func (c *Client) get(ctx context.Context, url string, v any) error {
 	if sleep == nil {
 		sleep = time.Sleep
 	}
+	refreshed := false
 	for attempt := 0; ; attempt++ {
 		tok, err := c.Tokens.Token(ctx)
 		if err != nil {
@@ -131,6 +136,12 @@ func (c *Client) get(ctx context.Context, url string, v any) error {
 		switch {
 		case resp.StatusCode == http.StatusOK:
 			return json.Unmarshal(body, v)
+		case resp.StatusCode == http.StatusUnauthorized && !refreshed:
+			if inv, ok := c.Tokens.(invalidator); ok {
+				refreshed = true
+				inv.Invalidate(tok)
+				continue
+			}
 		case (resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500) && attempt < 4:
 			wait := time.Duration(attempt+1) * 5 * time.Second
 			if s, err := strconv.Atoi(resp.Header.Get("Retry-After")); err == nil && s >= 0 && s <= 300 {
@@ -169,8 +180,16 @@ func graphError(status int, body []byte) error {
 	return &GraphError{Status: status, Msg: msg + hint}
 }
 
-func (c *Client) Sync(ctx context.Context, upn string, now time.Time) ([]Day, error) {
+const (
+	defaultSyncDays = 8
+	maxSyncDays     = 28
+)
 
+func (c *Client) Sync(ctx context.Context, upn string, now time.Time) ([]Day, error) {
+	return c.SyncFrom(ctx, upn, now, "")
+}
+
+func (c *Client) SyncFrom(ctx context.Context, upn string, now time.Time, from string) ([]Day, error) {
 	refresh := ""
 	for back := 2; back <= 10 && refresh == ""; back++ {
 		rows, err := c.FetchDay(ctx, now.UTC().AddDate(0, 0, -back).Format("2006-01-02"))
@@ -194,7 +213,7 @@ func (c *Client) Sync(ctx context.Context, upn string, now time.Time) ([]Day, er
 	fetched := now.UTC().Format(time.RFC3339)
 	var out []Day
 	seen := map[string]bool{}
-	for i := 7; i >= 0; i-- {
+	for i := syncSpan(end, from) - 1; i >= 0; i-- {
 		date := end.AddDate(0, 0, -i).Format("2006-01-02")
 		rows, err := c.FetchDay(ctx, date)
 		if err != nil {
@@ -218,9 +237,43 @@ func (c *Client) Sync(ctx context.Context, upn string, now time.Time) ([]Day, er
 	return out, nil
 }
 
+func syncSpan(end time.Time, from string) int {
+	start, err := time.Parse("2006-01-02", from)
+	if err != nil {
+		return defaultSyncDays
+	}
+	days := int(end.Sub(start).Hours()/24) + 1
+	return min(max(days, defaultSyncDays), maxSyncDays)
+}
+
 type Store struct {
-	UPN  string         `json:"upn"`
-	Days map[string]Day `json:"days"`
+	UPN       string         `json:"upn"`
+	Days      map[string]Day `json:"days"`
+	Synced    time.Time      `json:"synced,omitempty"`
+	LastError string         `json:"last_error,omitempty"`
+}
+
+func (s Store) Latest() string {
+	latest := ""
+	for d := range s.Days {
+		if d > latest {
+			latest = d
+		}
+	}
+	return latest
+}
+
+func (s Store) LastSync() time.Time {
+	if !s.Synced.IsZero() {
+		return s.Synced
+	}
+	var t time.Time
+	for _, d := range s.Days {
+		if f, err := time.Parse(time.RFC3339, d.FetchedAtUTC); err == nil && f.After(t) {
+			t = f
+		}
+	}
+	return t
 }
 
 func Load(path string) (Store, error) {

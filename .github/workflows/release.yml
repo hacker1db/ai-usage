@@ -28,9 +28,6 @@ jobs:
   test:
     # actionlint does not accept the $/ self-repository form yet.
     uses: ./.github/workflows/ci.yml # zizmor: ignore[self-repository]
-    permissions:
-      contents: read
-      statuses: write # super-linter's per-linter commit statuses
 
   release:
     needs: test
