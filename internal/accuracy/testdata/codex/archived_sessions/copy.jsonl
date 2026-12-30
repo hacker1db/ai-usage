@@ -1,0 +1,6 @@
+{"type":"session_meta","payload":{"id":"old","model_provider":"openai","model":"gpt-6.2-sol"}}
+{"type":"event_msg","timestamp":"2024-01-01T23:59:59Z","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":80,"cached_input_tokens":35,"output_tokens":9,"reasoning_output_tokens":3,"total_tokens":89},"last_token_usage":{"input_tokens":80,"output_tokens":9}}}}
+{"type":"event_msg","timestamp":"2024-01-02T00:00:00Z","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":80,"cached_input_tokens":35,"output_tokens":9,"reasoning_output_tokens":3,"total_tokens":89}}}}
+{"type":"event_msg","timestamp":"2024-01-02T00:01:00Z","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":100,"cached_input_tokens":40,"output_tokens":12,"reasoning_output_tokens":4,"total_tokens":112},"last_token_usage":{"input_tokens":20,"output_tokens":3}}}}
+{"type":"event_msg","timestamp":"2024-01-02T00:02:00Z","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":5,"output_tokens":1,"total_tokens":6}}}}
+{"type":"event_msg","timestamp":"2024-01-02T00:03:00Z","payload":{"type":"token_count","info":{"last_token_usage":{"input_tokens":7,"output_tokens":3}}}}

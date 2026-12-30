@@ -6,7 +6,7 @@ REPO_LINTERS := lint-actions lint-zizmor lint-shell lint-shfmt lint-exec lint-ed
 SHELL_SCRIPTS := $(shell git ls-files '*.sh')
 NODE_LINTERS := .github/linters/node/node_modules/.bin
 
-.PHONY: build test test-integration coverage check check-static lint lint-go typecheck-js lint-repo \
+.PHONY: accuracy build test test-integration coverage check check-static lint lint-go typecheck-js lint-repo \
 	$(REPO_LINTERS) run tui report install-proxy
 
 GOLANGCI_CONFIG := .github/linters/.golangci.yml
@@ -98,6 +98,9 @@ run: build
 
 tui: build
 	./bin/ai-usage tui
+
+accuracy:
+	go run ./cmd/ai-usage accuracy -print
 
 report: build
 	./bin/ai-usage report -print
